@@ -1150,6 +1150,7 @@ function renderTreasureScout(){
  const box=document.getElementById("treasureScout");if(!box)return;
  if(!horses.length){box.innerHTML="<b>【お宝馬スカウター】</b><div>出走馬を登録すると、保存済み過去走から今回条件の注目候補を確認できます。</div>";return;}
  const course=document.getElementById("course").value,surface=document.getElementById("surface").value,distance=getSelectedDistance();
+ const ageCondition=document.getElementById("raceAgeCondition")?.value||"";
  if(!distance){box.innerHTML="<b>【お宝馬スカウター】</b><div>距離が未設定のため候補を照合できません。上のレース条件で距離を選択してください。</div>";return;}
  const score=p=>(Number(p.fieldSize)-Number(p.finishPosition))/(Number(p.fieldSize)-1)*100;
  const avg=list=>list.length?list.reduce((n,p)=>n+score(p),0)/list.length:null;
@@ -1304,7 +1305,8 @@ function entryCardRows(){
  const distanceMatch=raw.match(/コース：\s*(?:\*\*)?([0-9,]+)(?:\*\*)?メートル（(芝|ダート)[・）]/);
  const startMatch=raw.match(/発走時刻：\s*\**(\d{1,2})時(\d{2})分\**/);
  const meetingMatch=raw.match(/(\d+回(?:札幌|函館|福島|新潟|東京|中山|中京|京都|阪神|小倉)\d+日)/);
- const ageMatch=raw.match(/(?:^|[\n\t])\s*(\d歳(?:以上)?)\s*(?=[\n\t]|$)/);
+ const ageToken=raw.split(/[\r\n\t]/).map(x=>x.trim()).find(x=>/^\d歳(?:以上|以下)?$/.test(x));
+ const ageMatch=ageToken?[ageToken,ageToken]:raw.match(/(?:^|[\n\t])\s*(\d歳(?:以上|以下)?)\s*(?=[\n\t]|$)/);
  const classMatch=raw.match(/(新馬|未勝利|\d勝クラス|オープン|G[ⅠⅡⅢ123]|Jpn[ⅠⅡⅢ123])/);
  const sexMatch=raw.match(/(牝馬限定|牝\s*[［[]?指定[］]]?|牡・牝|[牝牡セ]限定)/);
  const weightMatch=raw.match(/(馬齢|定量|別定|ハンデ)/);
