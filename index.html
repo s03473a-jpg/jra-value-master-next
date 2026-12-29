@@ -1151,7 +1151,7 @@ function renderTreasureScout(){
  if(!horses.length){box.innerHTML="<b>【お宝馬スカウター】</b><div>出走馬を登録すると、保存済み過去走から今回条件の注目候補を確認できます。</div>";return;}
  const course=document.getElementById("course").value,surface=document.getElementById("surface").value,distance=getSelectedDistance();
  const ageCondition=document.getElementById("raceAgeCondition")?.value||"";
- if(!distance){box.innerHTML="<b>【お宝馬スカウター】</b><div>距離が未設定のため候補を照合できません。上のレース条件で距離を選択してください。</div>";return;}
+ if(!distance){box.innerHTML="<b>【お宝馬スカウター】</b>"+(ageCondition?"<div>対象年齢条件："+escapeHTML(ageCondition)+"</div>":"")+"<div>出走馬 "+horses.length+"頭を登録済みです。距離が未設定のため過去走との条件照合は保留しています。</div><ol>"+horses.map(h=>"<li>"+escapeHTML(h.name)+"</li>").join("")+"</ol><div>上のレース条件で距離を選択すると、過去走との相性評価を表示します。</div>";return;}
  const score=p=>(Number(p.fieldSize)-Number(p.finishPosition))/(Number(p.fieldSize)-1)*100;
  const avg=list=>list.length?list.reduce((n,p)=>n+score(p),0)/list.length:null;
  const rows=horses.map(h=>{
