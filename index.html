@@ -1519,16 +1519,12 @@ async function savePredictionUnlocked(){
   horses:horses.map(h=>({name:h.name,horseNumber:h.horseNumber||null,frameNumber:h.frameNumber||null,runningStyle:h.runningStyle||"unknown",odds:h.odds,rating:h.rating,probability:h.probability,ev:h.ev,commonMemo:h.commonMemo||"",raceMemo:h.raceMemo||"",sire:h.sire||"",damsire:h.damsire||"",blinkers:h.blinkers||"unknown"})),
   winner:null,resultAt:null
  };
- if(savingPrediction)return;
- savingPrediction=true;
  const previousPredictions=predictions;
  predictions=[item,...previousPredictions];
- try{
-  if(!await persistAndWait("jraPredictionsV1",predictions)){predictions=previousPredictions;return;}
-  document.getElementById("predictionStatus").textContent="予測を保存しました。保存後の予測内容は固定され、あとから結果と照合できます。";
-  refreshPredictionSelect();
-  showHistory();
- }finally{savingPrediction=false;}
+ if(!await persistAndWait("jraPredictionsV1",predictions)){predictions=previousPredictions;return;}
+ document.getElementById("predictionStatus").textContent="予測を保存しました。保存後の予測内容は固定され、あとから結果と照合できます。";
+ refreshPredictionSelect();
+ showHistory();
 }
 function refreshPredictionSelect(){
  const select=document.getElementById("predictionSelect");
@@ -1551,15 +1547,11 @@ async function saveResultUnlocked(){
  const winner=document.getElementById("winnerSelect").value;
  const p=predictions.find(x=>x.id===id);
  if(!p||!winner){alert("対象レースと1着馬を選択してください。");return;}
- if(savingResult)return;
- savingResult=true;
  const previousWinner=p.winner,previousResultAt=p.resultAt;
  p.winner=winner;p.resultAt=new Date().toISOString();
- try{
-  if(!await persistAndWait("jraPredictionsV1",predictions)){p.winner=previousWinner;p.resultAt=previousResultAt;return;}
-  document.getElementById("resultStatus").textContent="結果を保存しました。予測との照合記録に追加されました。";
-  refreshPredictionSelect();showHistory();
- }finally{savingResult=false;}
+ if(!await persistAndWait("jraPredictionsV1",predictions)){p.winner=previousWinner;p.resultAt=previousResultAt;return;}
+ document.getElementById("resultStatus").textContent="結果を保存しました。予測との照合記録に追加されました。";
+ refreshPredictionSelect();showHistory();
 }
 function showHistory(){
  const box=document.getElementById("history");
@@ -1811,8 +1803,18 @@ function runStorageMutation(task){
  storageMutationQueue=operation.catch(()=>{});
  return operation;
 }
-async function savePrediction(){return runStorageMutation(()=>savePredictionUnlocked());}
-async function saveResult(){return runStorageMutation(()=>saveResultUnlocked());}
+async function savePrediction(){
+ if(savingPrediction)return;
+ savingPrediction=true;
+ try{return await runStorageMutation(()=>savePredictionUnlocked());}
+ finally{savingPrediction=false;}
+}
+async function saveResult(){
+ if(savingResult)return;
+ savingResult=true;
+ try{return await runStorageMutation(()=>saveResultUnlocked());}
+ finally{savingResult=false;}
+}
 async function deletePastPerformance(id){return runStorageMutation(()=>deletePastPerformanceUnlocked(id));}
 async function deleteSelectedPastPerformances(){return runStorageMutation(()=>deleteSelectedPastPerformancesUnlocked());}
 async function deleteRaceRecord(raceKey){return runStorageMutation(()=>deleteRaceRecordUnlocked(raceKey));}
