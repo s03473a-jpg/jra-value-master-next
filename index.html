@@ -132,6 +132,17 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 <div style="margin-top:12px">
 
 
+<details class="status" id="pastBulk12Panel" style="margin:10px 0">
+<summary><b>12Rまとめ取り込み（新機能）</b></summary>
+<div class="small" style="margin:10px 0">JRA公式の複数レース結果をまとめて貼り付けます。レース見出しで分割し、既存の1R解析処理を各レースに適用します。解析後は下の共通プレビューで内容を確認して登録してください。従来の1R取り込み欄とは独立しています。</div>
+<label class="small" for="pastBulk12Text"><b>12Rまとめ貼り付け</b></label>
+<textarea id="pastBulk12Text" rows="10" placeholder="JRA公式レース結果の1R〜12Rをまとめて貼り付け"></textarea>
+<div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+<button type="button" onclick="previewPastPerformance12Bulk()">12Rまとめを解析</button>
+<button type="button" class="secondary" onclick="clearPastPerformance12BulkInput()">12R欄をクリア</button>
+</div>
+<div id="pastBulk12Status" class="status">まだ12Rまとめデータはありません。</div>
+</details>
 <div id="pastBulkEntryPanel">
 <div class="small">JRA公式レース結果を複数レース分まとめて貼り付けできます。各レースの開催情報から結果本文までを続けてコピーして、この欄に貼り付けてください。レースごとに分割して成績とレース共通情報を読み取り、重複を除いて一括登録します。個別の手入力欄・CSVファイル取込はありません。内容を確認し、必要ならプレビュー表を修正してから端末内へ保存できます。</div>
 <label class="small" for="pastBulkText"><b>ここに貼り付け</b>（JRA公式レース結果をコピーして下の枠をタップ）</label>
@@ -778,6 +789,42 @@ function parseJraPrintPageToTsv(raw){
  }
  parsedJraPrintRaceLapTimes=[];parsedJraPrintRaceLast4F=null;parsedJraPrintRaceLast3F=null;
  return outputs.length?[commonHeader.join("\t"),...outputs.map(r=>r.join("\t"))].join("\n"):null;
+}
+function clearPastPerformance12BulkInput(){
+ const input=document.getElementById("pastBulk12Text"),status=document.getElementById("pastBulk12Status");
+ if(input)input.value="";
+ if(status)status.textContent="12Rまとめ欄をクリアしました。1R取り込み欄や登録済みデータには影響しません。";
+}
+function previewPastPerformance12Bulk(){
+ const input=document.getElementById("pastBulk12Text"),status=document.getElementById("pastBulk12Status");
+ const source=String(input?.value||"").trim();
+ if(!source){status.textContent="JRA公式の結果テキストを貼り付けてください。";return;}
+ const markers=[],re=/^[ \t]*(?:第\s*)?(\d{1,2})\s*レース[ \t]*$/gm;let m;
+ while((m=re.exec(source))!==null){const n=Number(m[1]);if(n>=1&&n<=12)markers.push({index:m.index,number:n});}
+ const unique=markers.filter((x,i)=>!i||x.index-markers[i-1].index>20);
+ if(unique.length<2){
+  status.textContent="レース見出し（例：1レース、2レース）が複数見つかりません。1R取り込み欄は変更していません。JRA公式結果ページからレース見出しを含めてコピーしてください。";
+  return;
+ }
+ const prefix=source.slice(0,unique[0].index),sections=unique.map((x,i)=>prefix+"\n"+source.slice(x.index,unique[i+1]?.index??source.length));
+ const header=null,allRows=[];let parsedCount=0,failed=[];
+ for(let i=0;i<sections.length;i++){
+  parsedJraPrintRaceLapTimes=[];parsedJraPrintRaceLast4F=null;parsedJraPrintRaceLast3F=null;
+  const parsed=parseSingleJraPrintPageToTsv(sections[i]);
+  if(!parsed){failed.push(unique[i].number);continue;}
+  const rows=parsed.split(/\r?\n/);
+  if(rows.length<2){failed.push(unique[i].number);continue;}
+  if(!header)header=rows[0];
+  const parsedRows=rows.slice(1).filter(x=>x.trim());
+  if(!parsedRows.length){failed.push(unique[i].number);continue;}
+  allRows.push(...parsedRows);parsedCount++;
+ }
+ parsedJraPrintRaceLapTimes=[];parsedJraPrintRaceLast4F=null;parsedJraPrintRaceLast3F=null;
+ if(!parsedCount){status.textContent="解析できるレースがありませんでした。元の1R取り込み欄は変更していません。";return;}
+ document.getElementById("pastBulkText").value=[header,...allRows].join("\n");
+ previewPastPerformanceBulk();
+ status.textContent="見出し "+unique.length+"件を検出、"+parsedCount+"レースを解析しました。"+(failed.length?" 未解析："+failed.join("R、")+"R。":"")+"下の共通プレビューで頭数・内容を確認してください。";
+ document.getElementById("pastBulkPreview")?.scrollIntoView?.({behavior:"smooth",block:"nearest"});
 }
 function previewPastPerformanceBulk(){
  const status=document.getElementById("pastBulkStatus"),preview=document.getElementById("pastBulkPreview"),button=document.getElementById("importPastBulkButton");
