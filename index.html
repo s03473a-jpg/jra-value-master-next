@@ -1072,15 +1072,13 @@ function renderClassAbilityRanking(){
   });
  });
  const classes=Array.from(classSet).sort((a,b)=>a.localeCompare(b,"ja"));
- const from=previous.from,to=previous.to,selectedClass=previous.klass;
+ const from=previous.from,to=previous.to;
+ let selectedClass=previous.klass;
+ if(classAbilityRankingMode==="class"&&selectedClass==="all"&&classes.length)selectedClass=classes[0];
  const classOptions='<option value="all">すべてのクラス</option>'+classes.map(c=>'<option value="'+escapeHTML(c)+'"'+(selectedClass===c?' selected':'')+'>'+escapeHTML(c)+'</option>').join("");
  const dateFilter=rows=>rows.filter(x=>(!from||String(x.p.raceDate||"")>=from)&&(!to||String(x.p.raceDate||"")<=to));
  const classFilter=rows=>selectedClass==="all"?rows:rows.filter(x=>x.klass===selectedClass);
- let filtered=dateFilter(allRows);
- if(classAbilityRankingMode==="class"&&selectedClass==="all"&&classes.length){
-  const first=classes[0];filtered=filtered.filter(x=>x.klass===first);
- }
- filtered=classFilter(filtered);
+ let filtered=classFilter(dateFilter(allRows));
  const byHorse=new Map();
  filtered.forEach(x=>{if(!byHorse.has(x.name))byHorse.set(x.name,[]);byHorse.get(x.name).push(x);});
  const ranked=Array.from(byHorse.entries()).map(([name,rows])=>{
@@ -1097,7 +1095,6 @@ function renderClassAbilityRanking(){
  host.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button type="button" class="'+(classAbilityRankingMode==="class"?"":"secondary")+'" onclick="setClassAbilityRankingMode(\'class\')">クラス内ランキング</button><button type="button" class="'+(classAbilityRankingMode==="overall"?"":"secondary")+'" onclick="setClassAbilityRankingMode(\'overall\')">全体実力ランキング</button></div><div class="status"><b>'+modeLabel+'</b><div class="small">対象：JRA公式の確定済み過去走のみ。参考評価は各走の「（出走頭数−着順）÷（出走頭数−1）×100」の平均です。</div><label class="small" for="rankingDateFrom">期間（開始日）</label><input id="rankingDateFrom" type="date" value="'+escapeHTML(from)+'"><label class="small" for="rankingDateTo">期間（終了日）</label><input id="rankingDateTo" type="date" value="'+escapeHTML(to)+'"><label class="small" for="rankingClassFilter">クラス</label><select id="rankingClassFilter">'+classOptions+'</select><div class="small">クラス内ランキングは選択クラス内で比較します。全体実力ランキングは選択クラスを含む全クラス横断で比較します。期間・クラスを変更すると自動更新します。</div></div><div class="status"><b>'+escapeHTML(selectedLabel)+'｜'+modeLabel+'</b><div class="small">対象馬 '+ranked.length+'頭／採用過去走 '+filtered.length+'走</div>'+table+'</div><div class="small">注意：この数値は着順を出走頭数で補正した実績ベースの参考指標です。クラス間の相手関係、斤量、馬場差、展開、距離差を補正した絶対的な能力値ではありません。データ不足・入力要確認・JRA記録内の不一致がある記録は集計対象外です。勝率・期待値の計算には使用しません。</div>';
  const refresh=()=>renderClassAbilityRanking();
  ["rankingDateFrom","rankingDateTo","rankingClassFilter"].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener("change",refresh);});
- if(classAbilityRankingMode==="class"&&selectedClass==="all"&&classes.length){const sel=document.getElementById("rankingClassFilter");if(sel)sel.value=classes[0];}
 }
 function toggleClassAbilityRanking(){const panel=document.getElementById("classAbilityRankingPanel");if(!panel)return;panel.style.display=panel.style.display==="none"?"block":"none";renderClassAbilityRanking();}
 function renderPastPerformanceList(){
