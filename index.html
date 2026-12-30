@@ -1153,6 +1153,18 @@ function renderPastPerformanceList(){
  if(!pastPerformances.length){list.textContent="まだ過去走データはありません。";return;}
  list.innerHTML="<div style='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0'><label><input type='checkbox' onchange='togglePastDeleteSelection(this.checked)'> 全選択</label><button class='secondary' onclick='deleteSelectedPastPerformances()'>選択した過去走を削除</button></div>"+pastPerformances.map(p=>"<div class='status'><label><input class='past-delete-check' type='checkbox' value='"+escapeHTML(p.id)+"'> <b>"+escapeHTML(p.horseName)+"</b></label>｜"+escapeHTML(p.raceDate)+"｜"+escapeHTML(p.course)+" "+escapeHTML(p.surface)+" "+escapeHTML(p.distance)+"m｜着順 "+escapeHTML(p.finishPosition??"未記録")+"｜出典 "+escapeHTML(p.source?.name||"不明")+"<div class='small'>入力確認："+escapeHTML(p.verificationStatus||"未チェック")+"｜JRA照合："+escapeHTML(p.officialCheck?.status||"未照合")+(p.officialCheck?.checkedAt?"（"+escapeHTML(new Date(p.officialCheck.checkedAt).toLocaleString("ja-JP"))+"）":"")+(p.officialCheck?.note?"｜"+escapeHTML(p.officialCheck.note):"")+(p.qualityNotes?.length?"｜"+escapeHTML(p.qualityNotes.join("・")):"")+"</div><div style='display:flex;gap:8px;margin-top:8px'><button class='secondary' onclick='editPastPerformance("+JSON.stringify(p.id)+")'>編集</button><button class='secondary' onclick='deletePastPerformance("+JSON.stringify(p.id)+")'>削除</button></div></div>").join("");
 }
+function getCanonicalPastFieldSize(p){
+  const direct=Number(p?.fieldSize);
+  if(Number.isInteger(direct)&&direct>1)return direct;
+  const matches=raceRecords.filter(r=>
+   r.raceDate===p.raceDate&&r.course===p.course&&
+   Number(r.distance)===Number(p.distance)&&r.surface===p.surface&&
+   (p.raceNumber==null||p.raceNumber===""||String(r.raceNumber??"")===String(p.raceNumber))
+  );
+  if(matches.length!==1)return null;
+  const shared=Number(matches[0].fieldSize);
+  return Number.isInteger(shared)&&shared>1?shared:null;
+}
 function getCanonicalHorsePastRows(name){
   const groups=new Map();
   pastPerformances.filter(p=>p.horseName===name&&isJraOfficialSourceName(p.source?.name)).forEach(p=>{
@@ -1162,7 +1174,7 @@ function getCanonicalHorsePastRows(name){
   });
   const rows=[];let conflicts=0,incomplete=0,needsReview=0;
   groups.forEach(group=>{
-   const valid=group.filter(p=>isJraOfficialSourceName(p.source?.name)&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(p.raceDate||""))&&["札幌","函館","福島","新潟","東京","中京","京都","阪神","小倉","中山"].includes(p.course)&&["芝","ダート","障害"].includes(p.surface)&&Number.isInteger(Number(p.distance))&&Number(p.distance)>=1000&&Number(p.distance)<=5000&&Number.isInteger(Number(p.finishPosition))&&Number(p.finishPosition)>0&&Number.isInteger(Number(p.fieldSize))&&Number(p.fieldSize)>1&&Number(p.finishPosition)<=Number(p.fieldSize));
+   const valid=group.map(p=>({...p,fieldSize:getCanonicalPastFieldSize(p)})).filter(p=>isJraOfficialSourceName(p.source?.name)&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(p.raceDate||""))&&["札幌","函館","福島","新潟","東京","中京","京都","阪神","小倉","中山"].includes(p.course)&&["芝","ダート","障害"].includes(p.surface)&&Number.isInteger(Number(p.distance))&&Number(p.distance)>=1000&&Number(p.distance)<=5000&&Number.isInteger(Number(p.finishPosition))&&Number(p.finishPosition)>0&&Number.isInteger(Number(p.fieldSize))&&Number(p.fieldSize)>1&&Number(p.finishPosition)<=Number(p.fieldSize));
    if(!valid.length){
     if(group.some(p=>p.verificationStatus==="要確認"||(p.qualityNotes||[]).length))needsReview++;
     else incomplete++;
