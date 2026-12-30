@@ -24,6 +24,13 @@ for (const name of required) {
   if (!declarations.has(name)) throw new Error("Could not locate production function: " + name);
 }
 
+test("all inline JavaScript blocks in the app parse successfully", () => {
+  assert.ok(scripts.length > 0, "index.html should contain inline JavaScript");
+  for (const script of scripts) {
+    assert.doesNotThrow(() => acorn.parse(script, { ecmaVersion: "latest", sourceType: "script" }));
+  }
+});
+
 async function makeHarness() {
   const factory = new IDBFactory();
   const request = factory.open("jra-storage-test-" + Math.random(), 1);
