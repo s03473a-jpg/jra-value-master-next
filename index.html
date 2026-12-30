@@ -1323,8 +1323,9 @@ async function registerEntryCard(){
  const meta=result.raceMeta||{};
  applyEntryCardRaceMeta(meta);
  const next=result.entries.map(h=>{
-  const past=entryCardRating(h.name);
-  return {name:h.name,horseNumber:h.horseNumber,frameNumber:h.frameNumber,runningStyle:"unknown",odds:null,rating:past.rating,commonMemo:commonMemos[h.name]||"",raceMemo:"",sire:"",damsire:"",blinkers:"unknown",pastPerformanceCount:past.count,jockey:h.jockey,carriedWeight:h.carriedWeight};
+  const past=getCanonicalHorsePastRows(h.name);
+  // 過去走のない馬は中立評価50。未確認データから能力値を推測しない。
+  return {name:h.name,horseNumber:h.horseNumber,frameNumber:h.frameNumber,runningStyle:"unknown",odds:null,rating:50,commonMemo:commonMemos[h.name]||"",raceMemo:"",sire:"",damsire:"",blinkers:"unknown",pastPerformanceCount:past.total||0,jockey:h.jockey,carriedWeight:h.carriedWeight};
  });
  const previous=horses,previousRaces=raceRecords;
  const distance=getSelectedDistance()||meta.distance||null;
