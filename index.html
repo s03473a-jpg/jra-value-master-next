@@ -777,7 +777,7 @@ function parseSingleJraPrintPageToTsv(raw,options={}){
  const changeCell=numericTail.find(x=>x.index===c.body+1)||numericTail.find(x=>x.index<trainerCell?.index);
  const change=(bm&&(bm[2]||bm[3]))||(changeCell?changeCell.value:"");
  const trainer=trainerCell?trainerCell.value:v(r,c.trainer),pop=popularityCell?popularityCell.value:v(r,c.pop),carried=v(r,c.w).replace(/[▲△]/g,"");
- out.push([v(r,c.p),v(r,c.f),v(r,c.n),v(r,c.horse).replace(/\s*ブリンカー着用\s*$/,""),v(r,c.age),carried,v(r,c.j),v(r,c.time),v(r,c.margin),v(r,c.corner).replace(/(\d)[‐‑‒–—−－ー](?=\d)/g,"$1-"),v(r,c.last),body,change,trainer,pop,d?d[1]+"/"+d[2].padStart(2,"0")+"/"+d[3].padStart(2,"0"):"",course,surface,distance,going,String(field),carried,v(r,c.j),v(r,c.time),v(r,c.last),"JRA公式印刷用ページ",weather,rn?(rn[1]||rn[2]||""):"",i===0?age:"",i===0?klass:"",i===0?sex:"",i===0?designation:"",i===0?weight:"",direction,""].join("\t"));
+ out.push([v(r,c.p),v(r,c.f),v(r,c.n),v(r,c.horse).replace(/\s*ブリンカー着用\s*$/,""),v(r,c.age),carried,v(r,c.j),v(r,c.time),v(r,c.margin),v(r,c.corner).replace(/(\d)[‐‑‒–—−－ー](?=\d)/g,"$1-"),v(r,c.last),body,change,trainer,pop,d?d[1]+"/"+d[2].padStart(2,"0")+"/"+d[3].padStart(2,"0"):"",course,surface,distance,going,String(field),carried,v(r,c.j),v(r,c.time),v(r,c.last),"JRA公式印刷用ページ",weather,rn?(rn[1]||rn[2]||""):"",i===0?age:"",i===0?klass:"",i===0?sex:"",i===0?designation:"",i===0?weight:"",direction,courseLayout,""].join("\t"));
  });
  return out.length>1?out.join("\n"):null;
 }
