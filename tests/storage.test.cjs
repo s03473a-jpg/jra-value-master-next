@@ -479,7 +479,7 @@ function makeFailureHarness(hasDatabase) {
   const elements = { pastStorageStatus: { innerHTML: "" } };
   const context = vm.createContext({
     appStorageDb: hasDatabase ? {} : null,
-    document: { body, getElementById(id) { return elements[id] || null; } },
+    document: { body, elements, getElementById(id) { return elements[id] || null; } },
     storageNotice: { textContent: "" },
     console: { error() {} },
     updateCourseChangeStatus() {},
