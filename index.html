@@ -482,7 +482,7 @@ function parseJraStandardResultHtml(doc){
  const race=(body.match(/レース結果\s*(\d{1,2})レース/)||body.match(/(?:^|\n)\s*(\d{1,2})R(?:\s|$)/m)||[]);
  const raceNo=race[1]||"";
  const courseLine=(body.match(/コース[：:]?\s*([\d,]+)\s*メートル\s*[（(]\s*(芝|ダート|障害)(?:・(右|左|直線))?/)||body.match(/コース\s*([\d,]+)m\s*(芝|ダート|障害)[・\s]*(右|左|直線)?/)||[]);
- const distance=courseLine[1]?courseLine[1].replace(/,/g,""):"",surface=courseLine[2]||"",direction=courseLine[3]||"";
+ const distance=courseLine[1]?courseLine[1].replace(/,/g,""):"",surface=courseLine[2]||"",direction=courseLine[3]||"",courseLayout=(body.match(/コース[：:]?[^\n]*(?:外|内)/)||[])[0]?.match(/外|内/)?.[0]||"";
  const weather=(body.match(/天候\s*[:：]?\s*([^\s　]+)/)||[])[1]||"";
  const going=(body.match(/(?:芝|ダート)\s*[:：]?\s*(良|稍重|重|不良)/)||[])[1]||"";
  const cond=body.slice(0,body.indexOf("コース")>=0?body.indexOf("コース"):500);
@@ -538,7 +538,7 @@ function parseJraStandardResultHtml(doc){
   const trainer=cellText(c[12]);
   const popularity=cellText(c[13]);
   if(!/^\d{1,2}$/.test(horseNo)||!name)continue;
-  entries.push([rank,frame,horseNo,name,sexAge,carried,jockey,finish,margin,cornerText,last3f,bodyWeight,weightChange,trainer,popularity,dateText,course,surface,distance,going,String(resultRows.length),carried,jockey,finish,last3f,"JRA公式結果HTML（ローカル取込）",weather,raceNo,age,klass,sex,designation,weightCondition,direction,laps.join(","),last4==null?"":String(last4),last3==null?"":String(last3)]);
+  entries.push([rank,frame,horseNo,name,sexAge,carried,jockey,finish,margin,cornerText,last3f,bodyWeight,weightChange,trainer,popularity,dateText,course,surface,distance,going,String(resultRows.length),carried,jockey,finish,last3f,"JRA公式結果HTML（ローカル取込）",weather,raceNo,age,klass,sex,designation,weightCondition,direction,courseLayout,laps.join(","),last4==null?"":String(last4),last3==null?"":String(last3)]);
  }
  if(!entries.length)return null;
  const headers=["着順","枠","馬番","馬名","性齢","負担重量","騎手名","タイム","着差","コーナー通過順位","推定上り","馬体重","馬体重増減","調教師名","単勝人気","レース日","競馬場","芝ダート","距離","馬場","出走頭数","斤量","騎手","走破タイム","上がり3F","出典","天候","レース番号","年齢条件","クラス","性別条件","指定条件","負担重量条件","回り","コース形態","ラップタイム","レース全体上り4F","レース全体上り3F"];
