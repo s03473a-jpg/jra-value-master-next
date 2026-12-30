@@ -354,6 +354,19 @@ function writeAppStorage(db,key,value){
   tx.onabort=()=>reject(tx.error||new Error("IndexedDB保存中断"));
  });
 }
+function normalizeStoredJraOfficialPastRows(value){
+ if(!Array.isArray(value))return {value,changed:false};
+ let changed=false;
+ const normalized=value.map(p=>{
+  if(!isJraOfficialSourceName(p?.source?.name))return p;
+  const next={...p,...validatePastPerformanceRecord(p)};
+  const officialCheck={status:"対象外",note:"JRA公式結果テキスト貼り付けのため外部照合不要",checkedAt:null};
+  next.officialCheck=officialCheck;
+  if(p.verificationStatus!==next.verificationStatus||JSON.stringify(p.qualityNotes||[])!==JSON.stringify(next.qualityNotes||[])||JSON.stringify(p.officialCheck||{})!==JSON.stringify(officialCheck))changed=true;
+  return next;
+ });
+ return {value:normalized,changed};
+}
 async function initializeStorage(){
  appStorageDb=await openAppStorageDb();
   const migrated=[];
@@ -367,11 +380,21 @@ async function initializeStorage(){
    const legacyHasData=Array.isArray(legacy)?legacy.length>0:(legacy&&typeof legacy==="object"?Object.keys(legacy).length>0:false);
    // IndexedDBに空データだけが先に作られ、旧localStorageに実データが残っている場合は旧データを救済する。
    if(storedEmpty&&legacyHasData){value=legacy;await writeAppStorage(appStorageDb,key,value);migrated.push(key+"（空データから救済）");}
+   if(key==="jraPastPerformancesV1"){
+    const normalized=normalizeStoredJraOfficialPastRows(value);
+    value=normalized.value;
+    if(normalized.changed){await writeAppStorage(appStorageDb,key,value);migrated.push("JRA公式過去走の確定状態を再判定");}
+   }
    appStorageCache.set(key,value);
    continue;
   }
   const fallback=key==="jraHorseMemosV1"?{}:[];
-  const value=legacy===null?fallback:legacy;
+  let value=legacy===null?fallback:legacy;
+  if(key==="jraPastPerformancesV1"){
+   const normalized=normalizeStoredJraOfficialPastRows(value);
+   value=normalized.value;
+   if(normalized.changed)migrated.push("JRA公式過去走の確定状態を再判定");
+  }
   appStorageCache.set(key,value);
   await writeAppStorage(appStorageDb,key,value);
   if(legacy!==null)migrated.push(key);
