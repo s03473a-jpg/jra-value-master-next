@@ -56,7 +56,11 @@ async function makeHarness() {
     editingHorseIndex: null,
     lastCalculated: true,
     cancelHorseEdit() {},
-    showHorses() {},\n    renderPastPerformanceList() {},\n    refreshPredictionSelect() {},\n    showHistory() {},\n    validateBackup() { return ""; },
+    showHorses() {},
+    renderPastPerformanceList() {},
+    refreshPredictionSelect() {},
+    showHistory() {},
+    validateBackup() { return ""; },
     Promise, Map, Set, Error
   });
   vm.runInContext([...declarations.values()].join("\n"), context);
