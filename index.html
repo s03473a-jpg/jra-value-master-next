@@ -617,7 +617,7 @@ function stripJraHorseMark(value){
   .replace(/\s*B$/i,"")
   .trim();
 }
-function parseJraStandardResultTextToTsv(raw){
+function parseJraStandardResultTextToTsv(raw,options={}){
  const text=String(raw||"").replace(/\*\*/g,"");
  if(!/レース結果/.test(text)||!/ハロンタイム/.test(text)||!/コース：/.test(text)||!/枠\d+\S*\s+\d{1,2}\s+/.test(text))return null;
  const clean=x=>String(x||"").replace(/\u00a0/g," ").replace(/[　]/g," ").replace(/\s+/g," ").trim();
@@ -661,8 +661,8 @@ function parseJraStandardResultTextToTsv(raw){
  }
  return out.length>1?out.join("\n"):null;
 }
-function parseSingleJraPrintPageToTsv(raw){
- const standardText=parseJraStandardResultTextToTsv(raw);if(standardText)return standardText;
+function parseSingleJraPrintPageToTsv(raw,options={}){
+ const standardText=parseJraStandardResultTextToTsv(raw,options);if(standardText)return standardText;
  parsedJraPrintRaceLapTimes=[];parsedJraPrintRaceLast4F=null;parsedJraPrintRaceLast3F=null;
  const lines=String(raw||"").split(/\r?\n/);
  const clean=v=>String(v||"").replace(/<br\s*\/?\s*>/gi," ").replace(/\*\*/g,"").replace(/\[([^\]]+)\]\([^)]*\)/g,"$1").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
@@ -818,7 +818,7 @@ function previewPastPerformance12Bulk(){
  let header=null;const allRows=[];let parsedCount=0,failed=[];
  for(let i=0;i<sections.length;i++){
   parsedJraPrintRaceLapTimes=[];parsedJraPrintRaceLast4F=null;parsedJraPrintRaceLast3F=null;
-  const parsed=parseSingleJraPrintPageToTsv(sections[i]);
+  const parsed=parseSingleJraPrintPageToTsv(sections[i],{allowTrailingText:true});
   if(!parsed){failed.push(unique[i].number);continue;}
   const rows=parsed.split(/\r?\n/);
   if(rows.length<2){failed.push(unique[i].number);continue;}
