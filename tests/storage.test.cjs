@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["writeAppStorage", "persistAndWait", "persistBatch", "runStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
+const required = new Set(["writeAppStorage", "readAppStorage", "initializeStorage", "persistAndWait", "persistBatch", "runStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -47,11 +47,16 @@ async function makeHarness() {
     appStorageChangedKeys: changed,
     appStorageReady: true,
     appStorageDb: db,
+    APP_STORAGE_KEYS: ["jraHorsesV1", "jraPredictionsV1", "jraHistory", "jraPastPerformancesV1", "jraRaceRecordsV1", "jraHorseMemosV1"],
+    APP_STORAGE_MIGRATION_KEY: "__jraStorageMigrationV2",
+    openAppStorageDb: async () => db,
+    isJraOfficialSourceName() { return false; },
+    normalizeStoredJraOfficialPastRows(value) { return { value, changed: false }; },
     appStorageWriteQueue: Promise.resolve(),
     storageMutationQueue: Promise.resolve(),
-    localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+    localStorage: (() => { const values = new Map(); return { getItem(key) { return values.has(key) ? values.get(key) : null; }, setItem(key, value) { values.set(key, value); }, removeItem(key) { values.delete(key); }, values }; })(),
     alert(message) { alerts.push(message); },
-    console: { error() {} },
+    console: { error() {}, info() {} },
     confirm() { return true; },
     document: { getElementById(id) { return this.elements?.[id] || { id, disabled: false, textContent: "", style: {}, value: "", innerHTML: "", replaceChildren() {} }; }, elements: {} },
     editingHorseIndex: null,
@@ -433,4 +438,21 @@ test("rapid duplicate result-save clicks enqueue only one result mutation", asyn
   assert.ok(prediction.resultAt);
   assert.equal(h.context.savingResult, false);
   assert.equal(JSON.stringify(await read(h.db, "jraPredictionsV1")), JSON.stringify(h.context.predictions));
+});
+
+
+test("initial migration rescues legacy data once, but never resurrects it after an intentional empty save", async () => {
+  const h = await makeHarness();
+  h.context.appStorageReady = false;
+  h.context.localStorage.setItem("jraHorsesV1", JSON.stringify([{ name: "Legacy Horse" }]));
+  await putInitial(h.db, "jraHorsesV1", []);
+  await h.context.initializeStorage();
+  assert.deepEqual(JSON.parse(JSON.stringify(h.context.appStorageCache.get("jraHorsesV1"))), [{ name: "Legacy Horse" }]);
+  assert.equal(await read(h.db, "__jraStorageMigrationV2"), true);
+
+  // Simulate a later user action that intentionally clears the list while old localStorage remains stale.
+  await putInitial(h.db, "jraHorsesV1", []);
+  await h.context.initializeStorage();
+  assert.deepEqual(JSON.parse(JSON.stringify(h.context.appStorageCache.get("jraHorsesV1"))), []);
+  assert.deepEqual(await read(h.db, "jraHorsesV1"), []);
 });
