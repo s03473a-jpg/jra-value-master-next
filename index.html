@@ -1165,7 +1165,7 @@ function renderTreasureScout(){
   const jraUnverified=jraRows.length-jraChecked-jraMismatch;
   const needsReview=rawRows.filter(p=>p.verificationStatus==="要確認"||(p.qualityNotes||[]).length>0).length;
   const sourceCounts={};data.rows.forEach(p=>{const src=p.source?.name||"不明";sourceCounts[src]=(sourceCounts[src]||0)+1;});
-  const candidate=n>=2&&condition!==null&&condition>=70&&Number(h.odds)>=5;
+  const candidate=n>=2&&condition!==null&&condition>=70;
   return {name:h.name,odds:h.odds,n,condition,overall,candidate,conflicts:data.conflicts,incomplete:data.incomplete,rawCount:data.total,usedCount:data.rows.length,sourceCounts,jraTotal:jraRows.length,jraChecked,jraMismatch,jraUnverified,needsReview};
  }).sort((a,b)=>(b.candidate-a.candidate)||(b.condition??-1)-(a.condition??-1)||b.n-a.n);
  const pct=x=>x===null?"データなし":x.toFixed(1)+"%";
