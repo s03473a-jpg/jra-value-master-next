@@ -807,7 +807,7 @@ function previewPastPerformance12Bulk(){
   return;
  }
  const prefix=source.slice(0,unique[0].index),sections=unique.map((x,i)=>prefix+"\n"+source.slice(x.index,unique[i+1]?.index??source.length));
- const header=null,allRows=[];let parsedCount=0,failed=[];
+ let header=null;const allRows=[];let parsedCount=0,failed=[];
  for(let i=0;i<sections.length;i++){
   parsedJraPrintRaceLapTimes=[];parsedJraPrintRaceLast4F=null;parsedJraPrintRaceLast3F=null;
   const parsed=parseSingleJraPrintPageToTsv(sections[i]);
