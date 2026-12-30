@@ -439,10 +439,22 @@ function persist(key,value){
  return true;
 }
 async function persistAndWait(key,value){
- const failuresBefore=appStorageWriteFailures;
- if(!persist(key,value))return false;
- await appStorageWriteQueue;
- return appStorageWriteFailures===failuresBefore&&appStorageCache.get(key)===value;
+ appStorageChangedKeys.add(key);
+ const previous=appStorageCache.get(key);
+ appStorageCache.set(key,value);
+ if(!appStorageReady){
+  try{localStorage.setItem(key,JSON.stringify(value));return true;}
+  catch(e){if(appStorageCache.get(key)===value)appStorageCache.set(key,previous);alert("端末内への保存に失敗しました。ブラウザの空き容量や設定を確認してください。");return false;}
+ }
+ const operation=appStorageWriteQueue.then(()=>writeAppStorage(appStorageDb,key,value));
+ appStorageWriteQueue=operation.catch(()=>{});
+ try{await operation;return true;}
+ catch(e){
+  console.error("IndexedDB保存エラー:",key,e);
+  if(appStorageCache.get(key)===value)appStorageCache.set(key,previous);
+  alert("IndexedDBへの保存に失敗しました。操作を止め、JSONバックアップを確認してください。");
+  return false;
+ }
 }
 async function persistBatch(entries){
  const items=entries.map(([key,value])=>({key,value}));
