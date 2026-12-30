@@ -785,11 +785,11 @@ function parseJraPrintPageToTsv(raw){
  const source=String(raw||"");
  const starts=[];const re=/20\d{2}年\s*\d{1,2}月\s*\d{1,2}日[^\n]*回(?:札幌|函館|福島|新潟|東京|中山|中京|京都|阪神|小倉)\d+日/g;
  let m;while((m=re.exec(source))!==null)starts.push(m.index);
- if(starts.length<=1)return parseSingleJraPrintPageToTsv(source);
+ if(starts.length<=1)return parseSingleJraPrintPageToTsv(source,{allowTrailingText:true});
  const outputs=[];let commonHeader=null;
  const sections=starts.map((at,i)=>source.slice(at,starts[i+1]??source.length));
  for(const section of sections){
-  const parsed=parseSingleJraPrintPageToTsv(section);if(!parsed)continue;
+  const parsed=parseSingleJraPrintPageToTsv(section,{allowTrailingText:true});if(!parsed)continue;
   const rows=parsed.split(/\r?\n/).map(line=>line.split("\t"));if(rows.length<2)continue;
   if(!commonHeader)commonHeader=[...rows[0],"レース全体上り4F","レース全体上り3F"];
   const lap=parsedJraPrintRaceLapTimes.join(","),f4=parsedJraPrintRaceLast4F??"",f3=parsedJraPrintRaceLast3F??"";
