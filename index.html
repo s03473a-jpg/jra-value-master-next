@@ -133,9 +133,9 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 
 
 <div id="pastBulkEntryPanel">
-<div class="small">ここにJRA公式レース結果の本文、または見出し行付きの表データを貼り付けて登録します。個別の手入力欄・CSVファイル取込はありません。内容を確認し、下のプレビュー表の各セルをタップして修正してから端末内へ保存できます。</div>
+<div class="small">JRA公式レース結果を複数レース分まとめて貼り付けできます。各レースの開催情報から結果本文までを続けてコピーして、この欄に貼り付けてください。レースごとに分割して成績とレース共通情報を読み取り、重複を除いて一括登録します。個別の手入力欄・CSVファイル取込はありません。内容を確認し、必要ならプレビュー表を修正してから端末内へ保存できます。</div>
 <label class="small" for="pastBulkText"><b>ここに貼り付け</b>（JRA公式レース結果をコピーして下の枠をタップ）</label>
-<textarea id="pastBulkText" rows="10" placeholder="この枠をタップして、コピーしたJRAレース結果を貼り付けてください"></textarea>
+<textarea id="pastBulkText" rows="10" placeholder="JRA公式レース結果を複数レース分、開催情報から続けて貼り付けてください"></textarea>
 <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
 <button type="button" onclick="previewPastPerformanceBulk()">貼り付け内容を確認</button>
 <button type="button" class="secondary" onclick="clearPastPerformanceBulkInput()">入力をクリア</button>
