@@ -270,6 +270,16 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 </details>
 
 <script>
+// -----------------------------------------------------------------------------
+// アプリ本体の構成
+// 1. 画面入力と共通ユーティリティ
+// 2. IndexedDB/localStorageの読み書き・旧データ移行
+// 3. JRA公式テキストの解析と一括登録
+// 4. 過去走・レース共通情報の表示と編集
+// 5. 参考評価、ランキング、予測・履歴
+// 6. 起動時の保存データ読み込みと画面更新
+// 保存形式を変える場合は、既存ブラウザ内データとの互換性を必ず確認する。
+// -----------------------------------------------------------------------------
 // トップレベルカードを初期状態で折りたたむ
 for (const card of [...document.querySelectorAll('body > .card')]) {
   const heading = card.querySelector(':scope > h2');
@@ -1153,6 +1163,10 @@ function renderPastPerformanceList(){
  if(!pastPerformances.length){list.textContent="まだ過去走データはありません。";return;}
  list.innerHTML="<div style='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0'><label><input type='checkbox' onchange='togglePastDeleteSelection(this.checked)'> 全選択</label><button class='secondary' onclick='deleteSelectedPastPerformances()'>選択した過去走を削除</button></div>"+pastPerformances.map(p=>"<div class='status'><label><input class='past-delete-check' type='checkbox' value='"+escapeHTML(p.id)+"'> <b>"+escapeHTML(p.horseName)+"</b></label>｜"+escapeHTML(p.raceDate)+"｜"+escapeHTML(p.course)+" "+escapeHTML(p.surface)+" "+escapeHTML(p.distance)+"m｜着順 "+escapeHTML(p.finishPosition??"未記録")+"｜出典 "+escapeHTML(p.source?.name||"不明")+"<div class='small'>入力確認："+escapeHTML(p.verificationStatus||"未チェック")+"｜JRA照合："+escapeHTML(p.officialCheck?.status||"未照合")+(p.officialCheck?.checkedAt?"（"+escapeHTML(new Date(p.officialCheck.checkedAt).toLocaleString("ja-JP"))+"）":"")+(p.officialCheck?.note?"｜"+escapeHTML(p.officialCheck.note):"")+(p.qualityNotes?.length?"｜"+escapeHTML(p.qualityNotes.join("・")):"")+"</div><div style='display:flex;gap:8px;margin-top:8px'><button class='secondary' onclick='editPastPerformance("+JSON.stringify(p.id)+")'>編集</button><button class='secondary' onclick='deletePastPerformance("+JSON.stringify(p.id)+")'>削除</button></div></div>").join("");
 }
+// ランキング用の採用判定。
+// 出走頭数は過去走レコードを優先し、欠けている場合のみ
+// 日付・競馬場・距離・馬場・レース番号でレース共通情報を一意に照合する。
+// 複数候補が残る場合は誤結合を避けるため補完しない。
 function getCanonicalPastFieldSize(p){
   const direct=Number(p?.fieldSize);
   if(Number.isInteger(direct)&&direct>1)return direct;
@@ -1165,6 +1179,8 @@ function getCanonicalPastFieldSize(p){
   const shared=Number(matches[0].fieldSize);
   return Number.isInteger(shared)&&shared>1?shared:null;
 }
+// JRA公式貼り付けデータから、ランキングに使える過去走だけを抽出する。
+// 日付の形式はYYYY-MM-DD。正規表現を変更するときは、実際の日付文字列で確認する。
 function getCanonicalHorsePastRows(name){
   const groups=new Map();
   pastPerformances.filter(p=>p.horseName===name&&isJraOfficialSourceName(p.source?.name)).forEach(p=>{
