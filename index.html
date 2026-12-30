@@ -438,19 +438,19 @@ function persist(key,value){
  return true;
 }
 async function persistAndWait(key,value){
- appStorageChangedKeys.add(key);
- const previous=appStorageCache.get(key);
- appStorageCache.set(key,value);
  if(!appStorageReady){
-  try{localStorage.setItem(key,JSON.stringify(value));return true;}
-  catch(e){if(appStorageCache.get(key)===value)appStorageCache.set(key,previous);alert("端末内への保存に失敗しました。ブラウザの空き容量や設定を確認してください。");return false;}
+  try{localStorage.setItem(key,JSON.stringify(value));appStorageCache.set(key,value);appStorageChangedKeys.add(key);return true;}
+  catch(e){alert("端末内への保存に失敗しました。ブラウザの空き容量や設定を確認してください。");return false;}
  }
- const operation=appStorageWriteQueue.then(()=>writeAppStorage(appStorageDb,key,value));
+ const operation=appStorageWriteQueue.then(async()=>{
+  await writeAppStorage(appStorageDb,key,value);
+  appStorageCache.set(key,value);
+  appStorageChangedKeys.add(key);
+ });
  appStorageWriteQueue=operation.catch(()=>{});
  try{await operation;return true;}
  catch(e){
   console.error("IndexedDB保存エラー:",key,e);
-  if(appStorageCache.get(key)===value)appStorageCache.set(key,previous);
   alert("IndexedDBへの保存に失敗しました。操作を止め、JSONバックアップを確認してください。");
   return false;
  }
@@ -460,22 +460,28 @@ async function persistBatch(entries){
  if(!items.length)return true;
  if(!appStorageReady){
   const oldValues=new Map();
-  try{for(const item of items){oldValues.set(item.key,localStorage.getItem(item.key));localStorage.setItem(item.key,JSON.stringify(item.value));}items.forEach(item=>{appStorageCache.set(item.key,item.value);appStorageChangedKeys.add(item.key);});return true;}
-  catch(e){for(const [key,raw] of oldValues){try{if(raw===null)localStorage.removeItem(key);else localStorage.setItem(key,raw);}catch(restoreError){console.error(restoreError);}}alert("端末内への一括保存に失敗しました。変更は確定していません。");return false;}
+  try{
+   for(const item of items){oldValues.set(item.key,localStorage.getItem(item.key));localStorage.setItem(item.key,JSON.stringify(item.value));}
+   items.forEach(item=>{appStorageCache.set(item.key,item.value);appStorageChangedKeys.add(item.key);});
+   return true;
+  }catch(e){
+   for(const [key,raw] of oldValues){try{if(raw===null)localStorage.removeItem(key);else localStorage.setItem(key,raw);}catch(restoreError){console.error(restoreError);}}
+   alert("端末内への一括保存に失敗しました。変更は確定していません。");
+   return false;
+  }
  }
- const previous=items.map(item=>({key:item.key,value:appStorageCache.get(item.key)}));
- items.forEach(item=>{appStorageCache.set(item.key,item.value);appStorageChangedKeys.add(item.key);});
  const operation=appStorageWriteQueue.then(()=>new Promise((resolve,reject)=>{
   let tx;
   try{tx=appStorageDb.transaction("appData","readwrite");const store=tx.objectStore("appData");items.forEach(item=>store.put({key:item.key,value:item.value}));}
   catch(e){reject(e);return;}
-  tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("一括保存失敗"));tx.onabort=()=>reject(tx.error||new Error("一括保存中断"));
+  tx.oncomplete=()=>{items.forEach(item=>{appStorageCache.set(item.key,item.value);appStorageChangedKeys.add(item.key);});resolve();};
+  tx.onerror=()=>reject(tx.error||new Error("一括保存失敗"));
+  tx.onabort=()=>reject(tx.error||new Error("一括保存中断"));
  }));
  appStorageWriteQueue=operation.catch(()=>{});
  try{await operation;return true;}
  catch(e){
   console.error("IndexedDB一括保存エラー:",e);
-  items.forEach((item,i)=>{if(appStorageCache.get(item.key)===item.value)appStorageCache.set(item.key,previous[i].value);});
   alert("一括保存に失敗しました。変更は確定していません。JSONバックアップを保持してください。");
   return false;
  }
