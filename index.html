@@ -468,7 +468,7 @@ function validatePastPerformanceRecord(record){
  }
  if(Array.isArray(record.lapTimes)&&record.lapTimes.length&&record.lapTimes.some(x=>!Number.isFinite(x)||x<8||x>30))notes.push("ラップタイムの値を確認");
  const isJraPaste=isJraOfficialSourceName(record.source?.name);
- const coreValid=/^\\d{4}-\\d{2}-\\d{2}$/.test(date)&&!notes.some(n=>n==="実在しないレース日"||n==="レース日が未来日")&&["札幌","函館","福島","新潟","東京","中山","中京","京都","阪神","小倉"].includes(record.course)&&["芝","ダート","障害"].includes(record.surface)&&Number.isInteger(record.distance)&&record.distance>=1000&&record.distance<=5000&&Number.isInteger(record.finishPosition)&&record.finishPosition>=1&&record.finishPosition<=30&&Number.isInteger(record.fieldSize)&&record.fieldSize>=2&&record.fieldSize<=30&&record.finishPosition<=record.fieldSize;
+ const coreValid=/^\d{4}-\d{2}-\d{2}$/.test(date)&&!notes.some(n=>n==="実在しないレース日"||n==="レース日が未来日")&&["札幌","函館","福島","新潟","東京","中山","中京","京都","阪神","小倉"].includes(record.course)&&["芝","ダート","障害"].includes(record.surface)&&Number.isInteger(record.distance)&&record.distance>=1000&&record.distance<=5000&&Number.isInteger(record.finishPosition)&&record.finishPosition>=1&&record.finishPosition<=30&&Number.isInteger(record.fieldSize)&&record.fieldSize>=2&&record.fieldSize<=30&&record.finishPosition<=record.fieldSize;
  return {verificationStatus:isJraPaste?(coreValid?"確定":"要確認"):(notes.length?"要確認":"登録完了"),qualityNotes:notes.filter(n=>!isJraPaste||!/^出典URL未登録/.test(n)),validationCheckedAt:new Date().toISOString()};
 }
 
@@ -1156,11 +1156,11 @@ function renderPastPerformanceList(){
 function getCanonicalPastFieldSize(p){
   const direct=Number(p?.fieldSize);
   if(Number.isInteger(direct)&&direct>1)return direct;
-  const matches=raceRecords.filter(r=>
-   r.raceDate===p.raceDate&&r.course===p.course&&
+  const sameRace=(r,checkNumber)=>r.raceDate===p.raceDate&&r.course===p.course&&
    Number(r.distance)===Number(p.distance)&&r.surface===p.surface&&
-   (p.raceNumber==null||p.raceNumber===""||String(r.raceNumber??"")===String(p.raceNumber))
-  );
+   (!checkNumber||p.raceNumber==null||p.raceNumber===""||String(r.raceNumber??"")===String(p.raceNumber));
+  let matches=raceRecords.filter(r=>sameRace(r,true));
+  if(matches.length!==1)matches=raceRecords.filter(r=>sameRace(r,false));
   if(matches.length!==1)return null;
   const shared=Number(matches[0].fieldSize);
   return Number.isInteger(shared)&&shared>1?shared:null;
