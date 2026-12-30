@@ -399,3 +399,38 @@ test("overlapping prediction and result saves are serialized across mutation and
   assert.equal(h.context.predictions[0].winner, "Horse A", "queued result save must remain applied");
   assert.equal(JSON.stringify(await read(h.db, "jraPredictionsV1")), JSON.stringify(h.context.predictions));
 });
+
+
+test("rapid duplicate prediction-save clicks enqueue only one save", async () => {
+  const h = await makeHarness();
+  h.context.predictions = [{ id: "existing", winner: null, horses: [] }];
+  h.context.lastCalculated = true;
+  h.context.horses = [{ name: "Horse B", probability: 0.4, ev: 1.1 }];
+  h.context.document.elements = {
+    race: { value: "11R Test" }, raceDate: { value: "2026/12/30" },
+    course: { value: "中山" }, surface: { value: "芝" }, going: { value: "良" },
+    raceStartTime: { value: "" }, raceMeeting: { value: "" }, raceAgeCondition: { value: "" },
+    raceClass: { value: "" }, raceSexCondition: { value: "" }, raceWeightCondition: { value: "" },
+    raceDirection: { value: "" }, previousCourseLayout: { value: "" }, courseLayout: { value: "" },
+    predictionStatus: { textContent: "" }
+  };
+  await Promise.all([h.context.savePrediction(), h.context.savePrediction()]);
+  assert.equal(h.context.predictions.length, 2, "only one new prediction should be added");
+  assert.equal(JSON.stringify(await read(h.db, "jraPredictionsV1")), JSON.stringify(h.context.predictions));
+  assert.equal(h.context.savingPrediction, false);
+});
+
+test("rapid duplicate result-save clicks enqueue only one result mutation", async () => {
+  const h = await makeHarness();
+  const prediction = { id: "p1", winner: null, resultAt: null, horses: [{ name: "Horse A" }] };
+  h.context.predictions = [prediction];
+  h.context.document.elements = {
+    predictionSelect: { value: "p1" }, winnerSelect: { value: "Horse A" },
+    resultStatus: { textContent: "" }
+  };
+  await Promise.all([h.context.saveResult(), h.context.saveResult()]);
+  assert.equal(prediction.winner, "Horse A");
+  assert.ok(prediction.resultAt);
+  assert.equal(h.context.savingResult, false);
+  assert.equal(JSON.stringify(await read(h.db, "jraPredictionsV1")), JSON.stringify(h.context.predictions));
+});
