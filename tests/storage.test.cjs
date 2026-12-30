@@ -227,11 +227,11 @@ test("restoreBackup commits all six datasets before replacing in-memory state", 
   const h = await makeHarness();
   setupRestoreState(h.context);
   await h.context.restoreBackup();
-  assert.deepEqual(h.context.horses.map(x => x.name), ["Existing Horse", "Backup Horse"]);
-  assert.deepEqual(h.context.predictions.map(x => x.id), ["existing-prediction", "backup-prediction"]);
-  assert.deepEqual(h.context.history.map(x => x.date), ["existing-history", "backup-history"]);
-  assert.deepEqual(h.context.pastPerformances.map(x => x.id), ["existing-past", "backup-past"]);
-  assert.deepEqual(h.context.raceRecords.map(x => x.raceKey), ["existing-race", "backup-race"]);
+  assert.equal(JSON.stringify(h.context.horses.map(x => x.name)), JSON.stringify(["Existing Horse", "Backup Horse"]));
+  assert.equal(JSON.stringify(h.context.predictions.map(x => x.id)), JSON.stringify(["existing-prediction", "backup-prediction"]));
+  assert.equal(JSON.stringify(h.context.history.map(x => x.date)), JSON.stringify(["existing-history", "backup-history"]));
+  assert.equal(JSON.stringify(h.context.pastPerformances.map(x => x.id)), JSON.stringify(["existing-past", "backup-past"]));
+  assert.equal(JSON.stringify(h.context.raceRecords.map(x => x.raceKey)), JSON.stringify(["existing-race", "backup-race"]));
   assert.equal(h.context.commonMemos["Existing Horse"], "keep");
   assert.equal(h.context.commonMemos["Backup Horse"], "from backup");
   assert.equal(h.context.pendingBackup, null);
