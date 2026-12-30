@@ -1464,7 +1464,7 @@ function validateBackup(data){
  if(d.predictions.some(p=>!p||typeof p!=="object"||typeof p.id!=="string"||!p.id.trim()||!Array.isArray(p.horses)))return "予測データに不正な項目があります。";
  if(d.predictions.some(p=>p.horses.some(h=>!h||typeof h!=="object"||typeof h.name!=="string"||!h.name.trim())))return "予測内の馬データに不正な項目があります。";
  if(d.pastPerformances!==undefined&&(!Array.isArray(d.pastPerformances)||d.pastPerformances.some(x=>!x||typeof x!=="object"||typeof x.id!=="string"||!x.id.trim()||typeof x.horseName!=="string"||!x.horseName.trim()||!x.source||typeof x.source!=="object"||typeof x.source.name!=="string"||!x.source.name.trim())))return "過去走データに不正な項目があります。";
- if(d.raceRecords!==undefined&&(!Array.isArray(d.raceRecords)||d.raceRecords.some(x=>!x||typeof x!=="object"||typeof x.raceKey!=="string"||!x.raceKey.trim()||!Array.isArray(x.lapTimes))))return "レース共通情報に不正な項目があります。";
+ if(d.raceRecords!==undefined&&(!Array.isArray(d.raceRecords)||d.raceRecords.some(x=>!x||typeof x!=="object"||typeof x.raceKey!=="string"||!x.raceKey.trim()||(x.lapTimes!=null&&!Array.isArray(x.lapTimes)))))return "レース共通情報に不正な項目があります。";
   if(d.history.some(x=>!x||typeof x!=="object"))return "過去の結果データに不正な項目があります。";
  return "";
 }
@@ -1508,7 +1508,7 @@ function restoreBackup(){
  // 同名メモ・風情報は現在端末の値を優先し、空の場合のみバックアップから補完する
  const mergedRaces=[...raceRecords];
  const knownRaceKeys=new Set(mergedRaces.map(x=>x.raceKey));
- (incoming.raceRecords||[]).forEach(x=>{if(!knownRaceKeys.has(x.raceKey)){mergedRaces.push(x);knownRaceKeys.add(x.raceKey);}});
+ (incoming.raceRecords||[]).forEach(x=>{if(!knownRaceKeys.has(x.raceKey)){mergedRaces.push({...x,lapTimes:Array.isArray(x.lapTimes)?x.lapTimes:[]});knownRaceKeys.add(x.raceKey);}});
  const mergedMemos={...incoming.commonMemos,...commonMemos};
  if(!persist("jraHorsesV1",mergedHorses)){return;}
  if(!persist("jraPredictionsV1",mergedPred)){persist("jraHorsesV1",oldHorses);return;}
