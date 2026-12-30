@@ -419,7 +419,8 @@ function validatePastPerformanceRecord(record){
   if(!/^\d+(?:[- ]\d+)*$/.test(record.cornerOrder)||positions.some(n=>!Number.isInteger(n)||n<1||(record.fieldSize!=null&&n>record.fieldSize)))notes.push("通過順位の表記または出走頭数との整合性を確認");
  }
  if(Array.isArray(record.lapTimes)&&record.lapTimes.length&&record.lapTimes.some(x=>!Number.isFinite(x)||x<8||x>30))notes.push("ラップタイムの値を確認");
- return {verificationStatus:notes.length?"要確認":"登録完了",qualityNotes:notes,validationCheckedAt:new Date().toISOString()};
+ const isJraPaste=record.source?.name==="JRA公式";
+ return {verificationStatus:notes.length?"要確認":(isJraPaste?"確定":"登録完了"),qualityNotes:notes,validationCheckedAt:new Date().toISOString()};
 }
 
 let pastPerformanceBulkRows=[];
@@ -877,7 +878,7 @@ function previewPastPerformanceBulk(){
    lapTimes:null,
    sexAge:get(row,"性齢")||null,blinkers:get(row,"ブリンカー")||null,margin:get(row,"着差")||null,horseWeight:csvNum(get(row,"馬体重")),horseWeightChange:csvNum(get(row,"馬体重増減")),trainer:get(row,"調教師")||null,winPopularity:csvNum(get(row,"単勝人気")),weather:get(row,"天候")||null,raceNumber:csvNum(get(row,"レース番号")),
    source:{name:sourceName,type:sourceName==="JRA公式"?"official":sourceName==="JBISサーチ"?"crosscheck":sourceName==="吉馬ラボ"?"vendor_reference":"manual",url:get(row,"出典URL")||null,sourceRecordId:get(row,"資料ID")||null,publishedAt:normalizeRaceDate(get(row,"掲載日"))||null,retrievedAt:new Date().toISOString()},
-   officialCheck:{status:"未照合",note:null,checkedAt:null},recordedAt:new Date().toISOString()
+   officialCheck:sourceName==="JRA公式"?{status:"対象外",note:"公式テキスト貼り付け運用のため自動照合しません",checkedAt:null}:{status:"未照合",note:null,checkedAt:null},recordedAt:new Date().toISOString()
   };
   Object.assign(record,validatePastPerformanceRecord(record));
   const errors=[];
@@ -936,7 +937,7 @@ function overwritePastPerformanceBulk(){
  const next=old.slice();
  unique.forEach((record,key)=>{
   const index=next.findIndex(p=>keyOf(p)===key);
-  if(index>=0){next[index]={...next[index],...record,id:next[index].id||record.id,officialCheck:{status:"未照合",note:"上書き更新のため再照合が必要",checkedAt:null}};updated++;}
+  if(index>=0){next[index]={...next[index],...record,id:next[index].id||record.id,officialCheck:record.officialCheck||{status:"未照合",note:"上書き更新のため再確認が必要",checkedAt:null}};updated++;}
   else{next.unshift(record);added++;}
  });
  let raceUpdated=0,raceAdded=0;
@@ -978,7 +979,7 @@ function editPastPerformance(id){
  const fields=[["horseName","馬名"],["raceDate","レース日"],["course","競馬場"],["surface","芝ダート"],["distance","距離(m)"],["finishPosition","着順"],["fieldSize","出走頭数"],["frameNumber","枠番"],["horseNumber","馬番"],["going","馬場状態"],["carriedWeight","斤量"],["jockey","騎手"],["raceTime","走破タイム"],["last3F","上がり3F"],["cornerOrder","コーナー通過順位"],["trainer","調教師"],["winPopularity","単勝人気"],["blinkers","ブリンカー"]];
  const panel=document.getElementById("pastPerformanceEditPanel");
  panel.dataset.recordId=id;
- panel.innerHTML="<b>過去走データを編集</b><div class='small'>値を修正して「変更を保存」を押してください。手動修正した記録はJRA公式との照合状態を未照合に戻します。</div>"+fields.map(([key,label])=>"<label class='small' for='pastEdit_"+key+"'>"+label+"</label><input id='pastEdit_"+key+"' data-field='"+key+"' value='"+escapeHTML(p[key]??"")+"' placeholder='"+label+"'>").join("")+"<button type='button' onclick='savePastPerformanceEdit()'>変更を保存</button><button type='button' class='secondary' onclick='cancelPastPerformanceEditPanel()'>キャンセル</button>";
+ panel.innerHTML="<b>過去走データを編集</b><div class='small'>値を修正して「変更を保存」を押してください。入力内容を再チェックして保存します。JRA公式の貼り付け記録は自動照合の対象外です。</div>"+fields.map(([key,label])=>"<label class='small' for='pastEdit_"+key+"'>"+label+"</label><input id='pastEdit_"+key+"' data-field='"+key+"' value='"+escapeHTML(p[key]??"")+"' placeholder='"+label+"'>").join("")+"<button type='button' onclick='savePastPerformanceEdit()'>変更を保存</button><button type='button' class='secondary' onclick='cancelPastPerformanceEditPanel()'>キャンセル</button>";
  panel.style.display="block";panel.scrollIntoView({behavior:"smooth",block:"center"});
 }
 function cancelPastPerformanceEditPanel(){const panel=document.getElementById("pastPerformanceEditPanel");if(panel){panel.style.display="none";panel.innerHTML="";delete panel.dataset.recordId;}}
@@ -993,12 +994,13 @@ function savePastPerformanceEdit(){
  });
  if(!next.horseName||!next.raceDate||!next.course||!next.surface||!next.distance){alert("馬名・レース日・競馬場・芝ダート・距離は入力してください。");return;}
  if(!Number.isFinite(Number(next.distance))||Number(next.distance)<1000||Number(next.distance)>5000){alert("距離を確認してください。");return;}
- next.officialCheck={...(oldRecord.officialCheck||{}),status:"未照合",note:"手動編集後のため再照合が必要",checkedAt:null};
+ next.officialCheck=next.source?.name==="JRA公式"?{status:"対象外",note:"公式テキスト貼り付け運用のため自動照合しません",checkedAt:null}:{...(oldRecord.officialCheck||{}),status:"未照合",note:"手動編集後のため再確認が必要",checkedAt:null};
+ Object.assign(next,validatePastPerformanceRecord(next));
  next.editedAt=new Date().toISOString();
  const before=pastPerformances.slice();pastPerformances=pastPerformances.map(x=>x.id===id?next:x);
  if(!persist("jraPastPerformancesV1",pastPerformances)){pastPerformances=before;return;}
  cancelPastPerformanceEditPanel();renderPastPerformanceList();
- document.getElementById("pastPerformanceStatus").textContent="過去走データを手動編集して保存しました。JRA公式との照合状態は未照合に戻しています。";
+ document.getElementById("pastPerformanceStatus").textContent="過去走データを手動編集して保存しました。入力内容を再チェックしました。JRA公式の貼り付け記録は自動照合の対象外です。";
 }
 function deletePastPerformance(id){
  const p=pastPerformances.find(x=>x.id===id);if(!p)return;
