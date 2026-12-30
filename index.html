@@ -1603,6 +1603,15 @@ function exportPastPerformancesCSV(){
 function escapeHTML(s){
  return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
+function csvNum(value){
+ const raw=String(value??"").trim();
+ if(!raw||raw==="-"||raw==="—"||raw==="未取得")return null;
+ const normalized=raw.replace(/,/g,"");
+ const match=normalized.match(/[+-]?\d+(?:\.\d+)?/);
+ if(!match)return null;
+ const number=Number(match[0]);
+ return Number.isFinite(number)?number:null;
+}
 function normalizeRaceDate(value){
  const raw=String(value||"").trim();
  const digits=raw.replace(/[^0-9]/g,"");
