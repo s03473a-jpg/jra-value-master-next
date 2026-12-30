@@ -75,6 +75,18 @@ function putInitial(db, key, value) {
   });
 }
 
+function forceWriteAborts(db, count) {
+  const original = db.transaction.bind(db);
+  db.transaction = (...args) => {
+    const tx = original(...args);
+    if (count > 0 && args[1] === "readwrite") {
+      count -= 1;
+      Promise.resolve().then(() => { try { tx.abort(); } catch {} });
+    }
+    return tx;
+  };
+}
+
 function forceNextWriteAbort(db) {
   const original = db.transaction.bind(db);
   let armed = true;
@@ -148,4 +160,18 @@ test("deleteHorse keeps both UI state and cached data intact when persistence ab
   assert.deepEqual(h.cache.get("jraHorsesV1").map(x => x.name), ["Horse A", "Horse B"]);
   assert.equal(h.context.horses.length, 2);
   assert.equal(h.alerts.length, 1);
+});
+
+
+test("overlapping failed writes do not restore a stale intermediate cache value", async () => {
+  const h = await makeHarness();
+  await putInitial(h.db, "horses", ["original"]);
+  h.cache.set("horses", ["original"]);
+  forceWriteAborts(h.db, 2);
+  const first = h.context.persistAndWait("horses", ["first-attempt"]);
+  const second = h.context.persistAndWait("horses", ["second-attempt"]);
+  const results = await Promise.all([first, second]);
+  assert.deepEqual(results, [false, false]);
+  assert.deepEqual(await read(h.db, "horses"), ["original"]);
+  assert.deepEqual(h.cache.get("horses"), ["original"]);
 });
