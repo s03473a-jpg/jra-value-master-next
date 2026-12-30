@@ -242,5 +242,5 @@ test("restoreBackup commits all six datasets before replacing in-memory state", 
     ["jraPastPerformancesV1", h.context.pastPerformances],
     ["jraRaceRecordsV1", h.context.raceRecords],
     ["jraHorseMemosV1", h.context.commonMemos]
-  ]) assert.deepEqual(await read(h.db, key), expected, key);
+  ]) assert.equal(JSON.stringify(await read(h.db, key)), JSON.stringify(expected), key);
 });
