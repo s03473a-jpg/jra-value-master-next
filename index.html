@@ -905,7 +905,7 @@ function previewPastPerformanceBulk(){
    pastPerformanceBulkRaceRecords.forEach(rr=>{
     const existing=raceRecords.find(x=>x.raceKey===rr.raceKey),label=document.createElement("label");label.style.display="block";label.style.margin="8px 0";
     const check=document.createElement("input");check.type="checkbox";check.checked=true;check.style.marginRight="8px";check.addEventListener("change",()=>{rr.excluded=!check.checked;});
-    const detail=document.createElement("span");detail.textContent=rr.raceDate+" "+rr.course+" "+(rr.raceNumber?rr.raceNumber+"R ":"")+"｜"+(rr.surface||"")+(rr.distance?rr.distance+"m":"")+"｜"+(rr.going||"馬場未記録")+"｜"+(rr.sexCondition||"性別条件未記録")+"｜"+(rr.courseDirection||"回り未記録")+(rr.courseLayout?"・"+rr.courseLayout:"")+"｜"+rr.fieldSize+"頭｜ラップ (rr.lapTimes||[]).join(", ")+"｜"+(rr.raceLast4F!=null?"4F "+rr.raceLast4F:"4F未記録")+" "+(rr.raceLast3F!=null?"3F "+rr.raceLast3F:"3F未記録")+(existing?"｜既存情報あり":"｜新規");
+    const detail=document.createElement("span");detail.textContent=rr.raceDate+" "+rr.course+" "+(rr.raceNumber?rr.raceNumber+"R ":"")+"｜"+(rr.surface||"")+(rr.distance?rr.distance+"m":"")+"｜"+(rr.going||"馬場未記録")+"｜"+(rr.sexCondition||"性別条件未記録")+"｜"+(rr.courseDirection||"回り未記録")+(rr.courseLayout?"・"+rr.courseLayout:"")+"｜"+rr.fieldSize+"頭｜ラップ："+(rr.lapTimes||[]).join(", ")+"｜"+(rr.raceLast4F!=null?"4F "+rr.raceLast4F:"4F未記録")+" "+(rr.raceLast3F!=null?"3F "+rr.raceLast3F:"3F未記録")+(existing?"｜既存情報あり":"｜新規");
     label.append(check,detail);raceBox.appendChild(label);
    });
    raceBox.style.display="block";
