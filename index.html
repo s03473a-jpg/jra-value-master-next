@@ -417,9 +417,7 @@ function validatePastPerformanceRecord(record){
   if(!/^\d+(?:[- ]\d+)*$/.test(record.cornerOrder)||positions.some(n=>!Number.isInteger(n)||n<1||(record.fieldSize!=null&&n>record.fieldSize)))notes.push("通過順位の表記または出走頭数との整合性を確認");
  }
  if(Array.isArray(record.lapTimes)&&record.lapTimes.length&&record.lapTimes.some(x=>!Number.isFinite(x)||x<8||x>30))notes.push("ラップタイムの値を確認");
- if(record.source?.name!=="その他・手入力"&&record.source?.name!=="JRA公式"&&!record.source?.url)notes.push("出典URL未登録。資料と照合してください");
- const isJraPaste=record.source?.name==="JRA公式";
- return {verificationStatus:notes.length?"要確認":isJraPaste?"OK（JRA公式貼付）":"入力チェック済み・出典未照合",qualityNotes:notes,validationCheckedAt:new Date().toISOString()};
+ return {verificationStatus:notes.length?"要確認":"登録完了",qualityNotes:notes,validationCheckedAt:new Date().toISOString()};
 }
 
 let pastPerformanceBulkRows=[];
