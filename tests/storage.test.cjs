@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["writeAppStorage", "persistAndWait", "persistBatch", "deleteHorse", "restoreBackup", "importPastPerformanceBulk", "overwritePastPerformanceBulk", "savePrediction", "saveResult"]);
+const required = new Set(["writeAppStorage", "persistAndWait", "persistBatch", "deleteHorse", "restoreBackup", "importPastPerformanceBulk", "overwritePastPerformanceBulk", "savePrediction", "saveResult", "deletePastPerformance", "deleteRaceRecord"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -354,4 +354,23 @@ test("failed result save restores the exact previous result fields", async () =>
   assert.equal(prediction.winner, "Old Winner");
   assert.equal(prediction.resultAt, "old-timestamp");
   assert.equal(h.context.savingResult, false);
+});
+
+
+test("failed past-performance deletion restores the original record list", async () => {
+  const h = await makeHarness();
+  const records = [{ id: "past-1", horseName: "Horse A" }, { id: "past-2", horseName: "Horse B" }];
+  h.context.pastPerformances = records;
+  forceNextWriteAbort(h.db);
+  await h.context.deletePastPerformance("past-1");
+  assert.deepEqual(h.context.pastPerformances.map(x => x.id), ["past-1", "past-2"]);
+});
+
+test("failed race-record deletion restores the original race list", async () => {
+  const h = await makeHarness();
+  const records = [{ raceKey: "race-1" }, { raceKey: "race-2" }];
+  h.context.raceRecords = records;
+  forceNextWriteAbort(h.db);
+  await h.context.deleteRaceRecord("race-1");
+  assert.deepEqual(h.context.raceRecords.map(x => x.raceKey), ["race-1", "race-2"]);
 });
