@@ -164,12 +164,14 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 <div id="pastStorageStatus" class="status" style="margin:10px 0"><b>保存状態：</b>端末内データを確認する前です。読み込み完了までお待ちください。</div>
 <div id="pastPerformanceStatus" class="status">過去走データ：読み込み待ち</div>
 <div id="pastPerformanceEditPanel" class="status" style="display:none"></div>
-<details id="pastPerformanceRecordsDetails" class="status"><summary><b id="pastPerformanceRecordsSummary">登録済み過去走データを見る</b></summary><div id="pastPerformanceList" class="small" style="margin-top:10px">まだ過去走データはありません。</div></details>
+<details id="pastDataBox" class="status"><summary><b id="pastDataBoxSummary">データボックス（登録済み過去走データ）</b></summary>
+<div id="pastPerformanceList" class="small" style="margin-top:10px">まだ過去走データはありません。</div>
 <div id="pastPerformanceComparison" class="status">複数出典の照合結果はここに表示されます。</div>
-<button class="secondary" onclick="exportPastPerformancesCSV()">この欄の過去走データをCSV保存</button>
+<button class="secondary" onclick="exportPastPerformancesCSV()">過去走データをCSV保存</button>
 <button class="secondary" onclick="exportRaceRecordsCSV()">レース共通情報・全体ラップをCSV保存</button>
 <div id="raceRecordsList" class="small">レース共通情報：まだ登録されていません。</div>
 <div class="small">保存済みデータは各記録の「編集」から手入力で修正できます。追加は貼り付け欄から行えます。</div>
+</details>
 
 </div>
 </details>
@@ -1067,7 +1069,7 @@ function renderPastPerformanceList(){
  const status=document.getElementById("pastPerformanceStatus"),list=document.getElementById("pastPerformanceList");
  if(!status||!list)return;
  status.textContent="過去走データ："+pastPerformances.length+"件（馬ごとの記録）／レース共通情報："+raceRecords.length+"件";
- const recordsSummary=document.getElementById("pastPerformanceRecordsSummary");if(recordsSummary)recordsSummary.textContent="登録済み過去走データを見る（"+pastPerformances.length+"件）";
+ const dataBoxSummary=document.getElementById("pastDataBoxSummary");if(dataBoxSummary)dataBoxSummary.textContent="データボックス（過去走"+pastPerformances.length+"件・レース共通情報"+raceRecords.length+"件）";
  const storageState=document.getElementById("pastStorageStatus");if(storageState&&appStorageReady)storageState.innerHTML="<b>保存状態：</b>"+(pastPerformances.length||raceRecords.length?"端末内ストレージから読み込み済み":"保存データは0件です。登録済みデータが見つかっていません。")+"<br><span class=\"small\">保存先：このブラウザのIndexedDB／最終読込："+new Date().toLocaleString("ja-JP")+"。別のブラウザ・端末とは共有されません。</span>";
  const raceList=document.getElementById("raceRecordsList");if(raceList)raceList.innerHTML="<div style='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0'><label><input type='checkbox' onchange='toggleRaceDeleteSelection(this.checked)'> 全選択</label><button class='secondary' onclick='deleteSelectedRaceRecords()'>選択したレースを削除</button></div>"+(raceRecords.length?raceRecords.map(r=>"<div class='status'><label><input class='race-delete-check' type='checkbox' value='"+escapeHTML(r.raceKey)+"'> <b>"+escapeHTML(r.raceDate)+" "+escapeHTML(r.course)+" "+escapeHTML(r.raceNumber||"")+"R</b></label>｜"+escapeHTML(r.distance||"")+"m<div class='small'>全体ラップ："+escapeHTML((r.lapTimes||[]).join(", "))+"｜上り4F："+escapeHTML(r.raceLast4F??"未記録")+"秒｜上り3F："+escapeHTML(r.raceLast3F??"未記録")+"秒</div><button class='secondary' onclick='deleteRaceRecord("+JSON.stringify(r.raceKey)+")'>このレースを削除</button></div>").join(""):"レース共通情報はまだ登録されていません。");
  renderClassAbilityRanking();
