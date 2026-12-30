@@ -1540,7 +1540,8 @@ async function clearHorses(){
 }
 
 let pendingBackup=null;
-function exportBackup(){
+async function exportBackup(){
+ await appStorageWriteQueue;
  const payload={app:"JRA VALUE MASTER",version:1,exportedAt:new Date().toISOString(),data:{
   horses,predictions,history,pastPerformances,raceRecords,commonMemos
  }};
@@ -1582,7 +1583,7 @@ document.getElementById("backupFile").addEventListener("change",async e=>{
   document.getElementById("restoreBackupButton").disabled=false;
  }catch(err){document.getElementById("backupStatus").textContent="ファイルを読み取れません。JSON形式のバックアップを選択してください。";}
 });
-function restoreBackup(){
+async function restoreBackup(){
  if(!pendingBackup||validateBackup(pendingBackup)){alert("有効なバックアップファイルを選択してください。");return;}
  if(!confirm("バックアップ内の記録を現在のデータに統合します。予測・過去走はID重複を除いて追加し、同じ馬のメモは現在端末の内容を優先します。続けますか？"))return;
  const incoming=pendingBackup.data;
