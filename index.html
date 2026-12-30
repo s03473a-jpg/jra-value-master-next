@@ -319,7 +319,7 @@ function updateCourseChangeStatus(){
 // IndexedDBを主保存先にし、旧localStorageから初回移行する。
 const APP_STORAGE_KEYS=["jraHorsesV1","jraPredictionsV1","jraHistory","jraPastPerformancesV1","jraRaceRecordsV1","jraHorseMemosV1"];
 const appStorageCache=new Map();
-let appStorageDb=null,appStorageReady=false,appStorageWriteQueue=Promise.resolve();
+let appStorageDb=null,appStorageReady=false,appStorageWriteQueue=Promise.resolve(),appStorageWriteFailures=0;
 const appStorageChangedKeys=new Set();
 // 保存先のキャッシュを初期化してから、画面データを読み込む。
 horses=loadArray("jraHorsesV1");
@@ -431,11 +431,30 @@ function persist(key,value){
   catch(e){appStorageCache.set(key,previous);alert("端末内への保存に失敗しました。ブラウザの空き容量や設定を確認してください。");return false;}
  }
  appStorageWriteQueue=appStorageWriteQueue.then(()=>writeAppStorage(appStorageDb,key,value)).catch(e=>{
+  appStorageWriteFailures++;
   console.error("IndexedDB保存エラー:",key,e);
   if(appStorageCache.get(key)===value)appStorageCache.set(key,previous);
   alert("IndexedDBへの保存に失敗しました。操作を止め、JSONバックアップを確認してください。");
  });
  return true;
+}
+async function persistAndWait(key,value){
+ const failuresBefore=appStorageWriteFailures;
+ if(!persist(key,value))return false;
+ await appStorageWriteQueue;
+ return appStorageWriteFailures===failuresBefore&&appStorageCache.get(key)===value;
+}
+async function persistBatch(entries){
+ const items=entries.map(([key,value])=>({key,value}));
+ if(!items.length)return true;
+ if(!appStorageReady){
+  const oldValues=new Map();
+  try{for(const item of items){oldValues.set(item.key,localStorage.getItem(item.key));localStorage.setItem(item.key,JSON.stringify(item.value));}items.forEach(item=>appStorageCache.set(item.key,item.value));return true;}
+  catch(e){for(const [key,raw] of oldValues){try{if(raw===null)localStorage.removeItem(key);else localStorage.setItem(key,raw);}catch(restoreError){console.error(restoreError);}}alert("端末内への一括保存に失敗しました。変更は確定していません。");return false;}
+ }
+ await appStorageWriteQueue;
+ try{const tx=appStorageDb.transaction("appData","readwrite"),store=tx.objectStore("appData");items.forEach(item=>store.put({key:item.key,value:item.value}));await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("一括保存失敗"));tx.onabort=()=>reject(tx.error||new Error("一括保存中断"));});items.forEach(item=>{appStorageCache.set(item.key,item.value);appStorageChangedKeys.add(item.key);});return true;}
+ catch(e){console.error("IndexedDB一括保存エラー:",e);alert("一括保存に失敗しました。変更は確定していません。JSONバックアップを保持してください。");return false;}
 }
 function isJraOfficialSourceName(name){return typeof name==="string"&&name.startsWith("JRA公式");}
 function validatePastPerformanceRecord(record){
@@ -984,7 +1003,7 @@ function previewPastPerformanceBulk(){
  const overwrite=document.getElementById("overwritePastBulkButton");if(overwrite)overwrite.disabled=true;
 }
 }
-function overwritePastPerformanceBulk(){
+async function overwritePastPerformanceBulk(){
  applyPastBulkTableEdits();
  const selectedKeys=new Set(pastPerformanceBulkRaceRecords.filter(r=>!r.excluded).map(r=>r.raceKey));
  const incoming=pastPerformanceBulkRows.filter(x=>!x.errors.length&&selectedKeys.has([x.record.raceDate,x.record.course,x.record.raceNumber??"",x.record.distance??"",x.record.surface].join("|"))).map(x=>x.record);
@@ -1008,15 +1027,14 @@ function overwritePastPerformanceBulk(){
  });
  if(!confirm("馬データ："+updated+"件を上書き、"+added+"件を追加します。\nレース共通情報："+raceUpdated+"件を上書き、"+raceAdded+"件を追加します。\nこの操作は端末内の既存データを更新します。よろしいですか？"))return;
  pastPerformances=next;raceRecords=nextRaces;
- if(!persist("jraPastPerformancesV1",pastPerformances)){pastPerformances=old;raceRecords=oldRaces;return;}
- if(!persist("jraRaceRecordsV1",raceRecords)){pastPerformances=old;raceRecords=oldRaces;persist("jraPastPerformancesV1",old);return;}
+ if(!await persistBatch([["jraPastPerformancesV1",pastPerformances],["jraRaceRecordsV1",raceRecords]])){pastPerformances=old;raceRecords=oldRaces;return;}
  document.getElementById("pastBulkStatus").textContent="上書き保存しました。馬データ："+updated+"件更新・"+added+"件追加、レース共通情報："+raceUpdated+"件更新・"+raceAdded+"件追加。";
  document.getElementById("importPastBulkButton").disabled=true;
  document.getElementById("overwritePastBulkButton").disabled=true;
  renderPastPerformanceList();
  clearPastPerformanceBulkInput("登録内容を保存しました。貼り付け欄とプレビューを閉じました。保存済みデータは残っています。",true);
 }
-function importPastPerformanceBulk(){
+async function importPastPerformanceBulk(){
  applyPastBulkTableEdits();
  const selectedKeys=new Set(pastPerformanceBulkRaceRecords.filter(r=>!r.excluded).map(r=>r.raceKey));
  const valid=pastPerformanceBulkRows.filter(x=>!x.errors.length&&!x.duplicate&&selectedKeys.has([x.record.raceDate,x.record.course,x.record.raceNumber??"",x.record.distance??"",x.record.surface].join("|")));
@@ -1026,8 +1044,7 @@ function importPastPerformanceBulk(){
  const old=pastPerformances.slice(),oldRaces=raceRecords.slice();
  pastPerformances=[...valid.map(x=>{const r={...x.record};delete r.lapTimes;return r;}),...pastPerformances];
  raceRecords=[...newRaceRecords,...raceRecords];
- if(!persist("jraPastPerformancesV1",pastPerformances)){pastPerformances=old;raceRecords=oldRaces;return;}
- if(!persist("jraRaceRecordsV1",raceRecords)){pastPerformances=old;raceRecords=oldRaces;persist("jraPastPerformancesV1",old);return;}
+ if(!await persistBatch([["jraPastPerformancesV1",pastPerformances],["jraRaceRecordsV1",raceRecords]])){pastPerformances=old;raceRecords=oldRaces;return;}
  const savedMessage=valid.length+"件の馬ごとの成績と、レース共通情報 "+newRaceRecords.length+"件を端末内に追加しました。既存データは保持されています。";
  document.getElementById("importPastBulkButton").disabled=true;
  renderPastPerformanceList();
@@ -1042,7 +1059,7 @@ function editPastPerformance(id){
  panel.style.display="block";panel.scrollIntoView({behavior:"smooth",block:"center"});
 }
 function cancelPastPerformanceEditPanel(){const panel=document.getElementById("pastPerformanceEditPanel");if(panel){panel.style.display="none";panel.innerHTML="";delete panel.dataset.recordId;}}
-function savePastPerformanceEdit(){
+async function savePastPerformanceEdit(){
  const panel=document.getElementById("pastPerformanceEditPanel"),id=panel?.dataset.recordId;
  const oldRecord=pastPerformances.find(x=>x.id===id);if(!oldRecord)return;
  const next={...oldRecord};
@@ -1057,22 +1074,22 @@ function savePastPerformanceEdit(){
  Object.assign(next,validatePastPerformanceRecord(next));
  next.editedAt=new Date().toISOString();
  const before=pastPerformances.slice();pastPerformances=pastPerformances.map(x=>x.id===id?next:x);
- if(!persist("jraPastPerformancesV1",pastPerformances)){pastPerformances=before;return;}
+ if(!await persistAndWait("jraPastPerformancesV1",pastPerformances)){pastPerformances=before;return;}
  cancelPastPerformanceEditPanel();renderPastPerformanceList();
  document.getElementById("pastPerformanceStatus").textContent="過去走データを手動編集して保存しました。入力内容を再チェックしました。JRA公式の貼り付け記録は自動照合の対象外です。";
 }
-function deletePastPerformance(id){
+async function deletePastPerformance(id){
  const p=pastPerformances.find(x=>x.id===id);if(!p)return;
  if(!confirm(p.horseName+" の "+p.raceDate+" の記録を削除しますか？この操作は元に戻せません。"))return;
  const old=pastPerformances.slice();pastPerformances=pastPerformances.filter(x=>x.id!==id);
- if(!persist("jraPastPerformancesV1",pastPerformances)){pastPerformances=old;return;}
+ if(!await persistAndWait("jraPastPerformancesV1",pastPerformances)){pastPerformances=old;return;}
  renderPastPerformanceList();
 }
 function togglePastDeleteSelection(checked){document.querySelectorAll(".past-delete-check").forEach(x=>x.checked=checked);}
 function toggleRaceDeleteSelection(checked){document.querySelectorAll(".race-delete-check").forEach(x=>x.checked=checked);}
-function deleteSelectedPastPerformances(){const ids=new Set(Array.from(document.querySelectorAll(".past-delete-check:checked")).map(x=>x.value));if(!ids.size){alert("削除する過去走にチェックを入れてください。");return;}if(!confirm("選択した過去走 "+ids.size+"件を削除します。レース共通情報は削除されません。元に戻せません。よろしいですか？"))return;const old=pastPerformances.slice();pastPerformances=pastPerformances.filter(x=>!ids.has(String(x.id)));if(!persist("jraPastPerformancesV1",pastPerformances)){pastPerformances=old;return;}renderPastPerformanceList();}
-function deleteRaceRecord(raceKey){const r=raceRecords.find(x=>x.raceKey===raceKey);if(!r)return;if(!confirm(r.raceDate+" "+r.course+" "+(r.raceNumber||"")+"R のレース共通情報を削除しますか？馬ごとの過去走データは残ります。"))return;const old=raceRecords.slice();raceRecords=raceRecords.filter(x=>x.raceKey!==raceKey);if(!persist("jraRaceRecordsV1",raceRecords)){raceRecords=old;return;}renderPastPerformanceList();}
-function deleteSelectedRaceRecords(){const keys=new Set(Array.from(document.querySelectorAll(".race-delete-check:checked")).map(x=>x.value));if(!keys.size){alert("削除するレースにチェックを入れてください。");return;}if(!confirm("選択したレース共通情報 "+keys.size+"件を削除します。馬ごとの過去走データは削除されません。元に戻せません。よろしいですか？"))return;const old=raceRecords.slice();raceRecords=raceRecords.filter(x=>!keys.has(String(x.raceKey)));if(!persist("jraRaceRecordsV1",raceRecords)){raceRecords=old;return;}renderPastPerformanceList();}
+async function deleteSelectedPastPerformances(){const ids=new Set(Array.from(document.querySelectorAll(".past-delete-check:checked")).map(x=>x.value));if(!ids.size){alert("削除する過去走にチェックを入れてください。");return;}if(!confirm("選択した過去走 "+ids.size+"件を削除します。レース共通情報は削除されません。元に戻せません。よろしいですか？"))return;const old=pastPerformances.slice();pastPerformances=pastPerformances.filter(x=>!ids.has(String(x.id)));if(!persist("jraPastPerformancesV1",pastPerformances)){pastPerformances=old;return;}renderPastPerformanceList();}
+async function deleteRaceRecord(raceKey){const r=raceRecords.find(x=>x.raceKey===raceKey);if(!r)return;if(!confirm(r.raceDate+" "+r.course+" "+(r.raceNumber||"")+"R のレース共通情報を削除しますか？馬ごとの過去走データは残ります。"))return;const old=raceRecords.slice();raceRecords=raceRecords.filter(x=>x.raceKey!==raceKey);if(!await persistAndWait("jraRaceRecordsV1",raceRecords)){raceRecords=old;return;}renderPastPerformanceList();}
+async function deleteSelectedRaceRecords(){const keys=new Set(Array.from(document.querySelectorAll(".race-delete-check:checked")).map(x=>x.value));if(!keys.size){alert("削除するレースにチェックを入れてください。");return;}if(!confirm("選択したレース共通情報 "+keys.size+"件を削除します。馬ごとの過去走データは削除されません。元に戻せません。よろしいですか？"))return;const old=raceRecords.slice();raceRecords=raceRecords.filter(x=>!keys.has(String(x.raceKey)));if(!persist("jraRaceRecordsV1",raceRecords)){raceRecords=old;return;}renderPastPerformanceList();}
 function normalizeRankingClass(value,ageCondition){
  const raw=String(value||"").replace(/\s/g,"");if(!raw)return "";
  const age=String(ageCondition||"").match(/(2|3)歳/),prefix=age?age[1]+"歳 ":"";
@@ -1412,10 +1429,9 @@ async function registerEntryCard(){
  const existingRaceIndex=raceRecords.findIndex(r=>r.raceKey===raceKey);
  if(meta.date&&meta.course&&distance&&meta.surface){if(existingRaceIndex>=0)raceRecords[existingRaceIndex]={...raceRecords[existingRaceIndex],...raceRecord,id:raceRecords[existingRaceIndex].id};else raceRecords=[raceRecord,...raceRecords];}
  horses=next;
- if(!persist("jraHorsesV1",horses)){horses=previous;raceRecords=previousRaces;if(button)button.disabled=false;return;}
- if(meta.date&&meta.course&&distance&&meta.surface&&!persist("jraRaceRecordsV1",raceRecords)){horses=previous;raceRecords=previousRaces;persist("jraHorsesV1",previous);if(button)button.disabled=false;return;}
- await appStorageWriteQueue;
- if(appStorageCache.get("jraHorsesV1")!==horses||(meta.date&&meta.course&&distance&&meta.surface&&appStorageCache.get("jraRaceRecordsV1")!==raceRecords)){if(button)button.disabled=false;alert("登録データの保存確認ができませんでした。画面を再読み込みする前にJSONバックアップの状態を確認してください。");return;}
+ const registrationWrites=[["jraHorsesV1",horses]];
+ if(meta.date&&meta.course&&distance&&meta.surface)registrationWrites.push(["jraRaceRecordsV1",raceRecords]);
+ if(!await persistBatch(registrationWrites)){horses=previous;raceRecords=previousRaces;if(button)button.disabled=false;return;}
  lastCalculated=false;
  document.getElementById("savePredictionButton").disabled=true;
  document.getElementById("predictionStatus").textContent="出走馬を出馬表から登録しました。勝率を計算してください。";
@@ -1423,10 +1439,10 @@ async function registerEntryCard(){
  document.getElementById("entryCardStatus").textContent="登録・端末内保存を確認しました。出走馬"+next.length+"頭／レース情報1件。下の出走馬一覧とお宝馬スカウターを確認してください。";
  if(button)button.disabled=false;
 }
-function deleteHorse(index){
+async function deleteHorse(index){
  const h=horses[index];if(!h)return;
  if(!confirm("「"+h.name+"」を出走馬一覧から削除しますか？保存済みの過去走データや過去の予測記録は削除されません。"))return;
- horses.splice(index,1);if(!persist("jraHorsesV1",horses))return;if(editingHorseIndex===index)cancelHorseEdit();else if(editingHorseIndex!==null&&editingHorseIndex>index)editingHorseIndex--;
+ horses.splice(index,1);if(!await persistAndWait("jraHorsesV1",horses))return;if(editingHorseIndex===index)cancelHorseEdit();else if(editingHorseIndex!==null&&editingHorseIndex>index)editingHorseIndex--;
  lastCalculated=false;document.getElementById("savePredictionButton").disabled=true;
  document.getElementById("predictionStatus").textContent="出走馬を変更しました。もう一度計算してください。";
  showHorses();
@@ -1452,7 +1468,7 @@ function showHorses(){
  horses.map((h,i)=>`<tr><td>${h.frameNumber?h.frameNumber+"枠・":""}${h.horseNumber?h.horseNumber+"番 ":""}${escapeHTML(h.name)}<div class="small">${escapeHTML(h.jockey||"騎手未取得")}${h.carriedWeight!=null?"・"+h.carriedWeight+"kg":""}</div></td><td>${Number.isFinite(Number(h.odds))&&Number(h.odds)>0?Number(h.odds).toFixed(1):"未取得"}</td><td>${h.pastPerformanceCount||0}件${h.pastPerformanceCount?"":"（データなし）"}</td><td>${h.probability===undefined?"未計算":(h.probability*100).toFixed(1)+"%"}</td><td class="${h.ev===undefined||h.ev===null?"":h.ev>=1?"good":"bad"}">${h.ev===undefined||h.ev===null?"算出不可":h.ev.toFixed(2)}</td><td><button class="secondary" onclick="deleteHorse(${i})">削除</button></td></tr>`).join("")+"</table>";
  renderTreasureScout();
 }
-function savePrediction(){
+async function savePrediction(){
  if(!lastCalculated||!horses.length){alert("先に勝率・期待値を計算してください。");return;}
  const race=document.getElementById("race").value.trim();
  const date=normalizeRaceDate(document.getElementById("raceDate").value);
@@ -1473,7 +1489,7 @@ function savePrediction(){
   winner:null,resultAt:null
  };
  predictions.unshift(item);
- if(!persist("jraPredictionsV1",predictions)){predictions.shift();return;}
+ if(!await persistAndWait("jraPredictionsV1",predictions)){predictions.shift();return;}
  document.getElementById("predictionStatus").textContent="予測を保存しました。保存後の予測内容は固定され、あとから結果と照合できます。";
  refreshPredictionSelect();
  showHistory();
@@ -1494,13 +1510,13 @@ function updateWinnerOptions(){
  winner.disabled=false;
  document.getElementById("saveResultButton").disabled=false;
 }
-function saveResult(){
+async function saveResult(){
  const id=document.getElementById("predictionSelect").value;
  const winner=document.getElementById("winnerSelect").value;
  const p=predictions.find(x=>x.id===id);
  if(!p||!winner){alert("対象レースと1着馬を選択してください。");return;}
  p.winner=winner;p.resultAt=new Date().toISOString();
- if(!persist("jraPredictionsV1",predictions)){p.winner=null;p.resultAt=null;return;}
+ if(!await persistAndWait("jraPredictionsV1",predictions)){p.winner=null;p.resultAt=null;return;}
  document.getElementById("resultStatus").textContent="結果を保存しました。予測との照合記録に追加されました。";
  refreshPredictionSelect();showHistory();
 }
@@ -1518,9 +1534,9 @@ function showHistory(){
  const old=history.length?'<div class="small">以前の結果記録（予測との照合なし）</div>'+history.slice(0,10).map(x=>'<div class="status">'+escapeHTML(x.date||"")+'｜'+escapeHTML(x.race||"レース名なし")+'｜1着 '+escapeHTML(x.winner||"")+'</div>').join(""):"";
  box.innerHTML=recent+old;
 }
-function clearHorses(){
+async function clearHorses(){
  if(!horses.length){document.getElementById("predictionStatus").textContent="出走馬一覧はすでに空です。";return;}
- if(confirm("現在の出走馬一覧から、登録した出馬表を削除します。保存済みの予測・過去走データ・レース共通情報は削除されません。よろしいですか？")){const previous=horses;horses=[];if(!persist("jraHorsesV1",horses)){horses=previous;return;}lastCalculated=false;document.getElementById("savePredictionButton").disabled=true;showHorses();document.getElementById("predictionStatus").textContent="出走馬一覧をクリアしました。保存済みの予測・過去走データ・レース共通情報は残っています。";}
+ if(confirm("現在の出走馬一覧から、登録した出馬表を削除します。保存済みの予測・過去走データ・レース共通情報は削除されません。よろしいですか？")){const previous=horses;horses=[];if(!await persistAndWait("jraHorsesV1",horses)){horses=previous;return;}lastCalculated=false;document.getElementById("savePredictionButton").disabled=true;showHorses();document.getElementById("predictionStatus").textContent="出走馬一覧をクリアしました。保存済みの予測・過去走データ・レース共通情報は残っています。";}
 }
 
 let pendingBackup=null;
@@ -1588,20 +1604,10 @@ function restoreBackup(){
  const knownRaceKeys=new Set(mergedRaces.map(x=>x.raceKey));
  (incoming.raceRecords||[]).forEach(x=>{if(!knownRaceKeys.has(x.raceKey)){mergedRaces.push({...x,lapTimes:Array.isArray(x.lapTimes)?x.lapTimes:[]});knownRaceKeys.add(x.raceKey);}});
  const mergedMemos={...incoming.commonMemos,...commonMemos};
- if(!persist("jraHorsesV1",mergedHorses)){return;}
- if(!persist("jraPredictionsV1",mergedPred)){persist("jraHorsesV1",oldHorses);return;}
- if(!persist("jraHistory",mergedHist)){
-  persist("jraHorsesV1",oldHorses);persist("jraPredictionsV1",oldPred);return;
- }
- if(!persist("jraPastPerformancesV1",mergedPast)){
-  persist("jraHorsesV1",oldHorses);persist("jraPredictionsV1",oldPred);persist("jraHistory",oldHist);return;
- }
- if(!persist("jraRaceRecordsV1",mergedRaces)){
-  persist("jraHorsesV1",oldHorses);persist("jraPredictionsV1",oldPred);persist("jraHistory",oldHist);persist("jraPastPerformancesV1",oldPast);return;
- }
- if(!persist("jraHorseMemosV1",mergedMemos)){
-  persist("jraHorsesV1",oldHorses);persist("jraPredictionsV1",oldPred);persist("jraHistory",oldHist);persist("jraPastPerformancesV1",oldPast);persist("jraRaceRecordsV1",oldRaces);return;
- }
+ if(!await persistBatch([
+  ["jraHorsesV1",mergedHorses],["jraPredictionsV1",mergedPred],["jraHistory",mergedHist],
+  ["jraPastPerformancesV1",mergedPast],["jraRaceRecordsV1",mergedRaces],["jraHorseMemosV1",mergedMemos]
+ ]))return;
   horses=mergedHorses;predictions=mergedPred;history=mergedHist;pastPerformances=mergedPast;raceRecords=mergedRaces;commonMemos=mergedMemos;pendingBackup=null;
   renderPastPerformanceList();
  document.getElementById("backupFile").value="";
@@ -1620,7 +1626,7 @@ function exportRaceRecordsCSV(){
  const headers=["レース日","競馬場","レース番号","芝・ダート","距離(m)","馬場状態","天候","出走頭数","年齢条件","クラス","性別条件","指定条件","負担重量条件","回り","コース形態","全体ラップ(秒)","レース全体上り4F(秒)","レース全体上り3F(秒)","出典","記録日時"];
  const rows=[headers];
  raceRecords.forEach(r=>rows.push([r.raceDate,r.course,r.raceNumber,r.surface,r.distance,r.going,r.weather,r.fieldSize,r.ageCondition,r.raceClass,r.sexCondition,r.designation,r.weightCondition,r.courseDirection,r.courseLayout,(r.lapTimes||[]).join(","),r.raceLast4F??"",r.raceLast3F??"",r.sourceName,r.recordedAt]));
- const csv="\\uFEFF"+rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
+ const csv="\uFEFF"+rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
  const a=document.createElement("a");a.href=url;a.download="jra_race_records.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
