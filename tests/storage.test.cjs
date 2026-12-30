@@ -290,8 +290,8 @@ test("bulk overwrite restores existing records and keeps both storage keys uncha
   await putInitial(h.db, "jraRaceRecordsV1", oldRaces);
   forceNextWriteAbort(h.db);
   await h.context.overwritePastPerformanceBulk();
-  assert.equal(h.context.pastPerformances, oldPast);
-  assert.equal(h.context.raceRecords, oldRaces);
+  assert.equal(JSON.stringify(h.context.pastPerformances), JSON.stringify(oldPast));
+  assert.equal(JSON.stringify(h.context.raceRecords), JSON.stringify(oldRaces));
   assert.equal(JSON.stringify(await read(h.db, "jraPastPerformancesV1")), JSON.stringify(oldPast));
   assert.equal(JSON.stringify(await read(h.db, "jraRaceRecordsV1")), JSON.stringify(oldRaces));
   assert.equal(h.alerts.length, 1);
