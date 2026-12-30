@@ -379,6 +379,7 @@ function persist(key,value){
  });
  return true;
 }
+function isJraOfficialSourceName(name){return typeof name==="string"&&name.startsWith("JRA公式");}
 function validatePastPerformanceRecord(record){
  const notes=[];
  const date=String(record.raceDate||"");
@@ -418,7 +419,7 @@ function validatePastPerformanceRecord(record){
   if(!/^\d+(?:[- ]\d+)*$/.test(record.cornerOrder)||positions.some(n=>!Number.isInteger(n)||n<1||(record.fieldSize!=null&&n>record.fieldSize)))notes.push("通過順位の表記または出走頭数との整合性を確認");
  }
  if(Array.isArray(record.lapTimes)&&record.lapTimes.length&&record.lapTimes.some(x=>!Number.isFinite(x)||x<8||x>30))notes.push("ラップタイムの値を確認");
- const isJraPaste=record.source?.name==="JRA公式";
+ const isJraPaste=isJraOfficialSourceName(record.source?.name);
  return {verificationStatus:notes.length?"要確認":(isJraPaste?"確定":"登録完了"),qualityNotes:notes,validationCheckedAt:new Date().toISOString()};
 }
 
@@ -876,8 +877,8 @@ function previewPastPerformanceBulk(){
    cornerOrder:get(row,"コーナー通過順位")||null,
    lapTimes:null,
    sexAge:get(row,"性齢")||null,blinkers:get(row,"ブリンカー")||null,margin:get(row,"着差")||null,horseWeight:csvNum(get(row,"馬体重")),horseWeightChange:csvNum(get(row,"馬体重増減")),trainer:get(row,"調教師")||null,winPopularity:csvNum(get(row,"単勝人気")),weather:get(row,"天候")||null,raceNumber:csvNum(get(row,"レース番号")),
-   source:{name:sourceName,type:sourceName==="JRA公式"?"official":"manual",url:get(row,"出典URL")||null,sourceRecordId:get(row,"資料ID")||null,publishedAt:normalizeRaceDate(get(row,"掲載日"))||null,retrievedAt:new Date().toISOString()},
-   officialCheck:sourceName==="JRA公式"?{status:"対象外",note:"公式テキスト貼り付け運用のため自動照合しません",checkedAt:null}:{status:"未照合",note:null,checkedAt:null},recordedAt:new Date().toISOString()
+   source:{name:sourceName,type:isJraOfficialSourceName(sourceName)?"official":"manual",url:get(row,"出典URL")||null,sourceRecordId:get(row,"資料ID")||null,publishedAt:normalizeRaceDate(get(row,"掲載日"))||null,retrievedAt:new Date().toISOString()},
+   officialCheck:isJraOfficialSourceName(sourceName)?{status:"対象外",note:"公式テキスト貼り付け運用のため自動照合しません",checkedAt:null}:{status:"未照合",note:null,checkedAt:null},recordedAt:new Date().toISOString()
   };
   Object.assign(record,validatePastPerformanceRecord(record));
   const errors=[];
@@ -993,7 +994,7 @@ function savePastPerformanceEdit(){
  });
  if(!next.horseName||!next.raceDate||!next.course||!next.surface||!next.distance){alert("馬名・レース日・競馬場・芝ダート・距離は入力してください。");return;}
  if(!Number.isFinite(Number(next.distance))||Number(next.distance)<1000||Number(next.distance)>5000){alert("距離を確認してください。");return;}
- next.officialCheck=next.source?.name==="JRA公式"?{status:"対象外",note:"公式テキスト貼り付け運用のため自動照合しません",checkedAt:null}:{...(oldRecord.officialCheck||{}),status:"未照合",note:"手動編集後のため再確認が必要",checkedAt:null};
+ next.officialCheck=isJraOfficialSourceName(next.source?.name)?{status:"対象外",note:"公式テキスト貼り付け運用のため自動照合しません",checkedAt:null}:{...(oldRecord.officialCheck||{}),status:"未照合",note:"手動編集後のため再確認が必要",checkedAt:null};
  Object.assign(next,validatePastPerformanceRecord(next));
  next.editedAt=new Date().toISOString();
  const before=pastPerformances.slice();pastPerformances=pastPerformances.map(x=>x.id===id?next:x);
@@ -1082,7 +1083,7 @@ function renderPastPerformanceList(){
 }
 function getCanonicalHorsePastRows(name){
   const groups=new Map();
-  pastPerformances.filter(p=>p.horseName===name&&p.source?.name==="JRA公式").forEach(p=>{
+  pastPerformances.filter(p=>p.horseName===name&&isJraOfficialSourceName(p.source?.name)).forEach(p=>{
    const key=JSON.stringify([p.raceDate,p.course,p.surface,p.distance]);
    if(!groups.has(key))groups.set(key,[]);
    groups.get(key).push(p);
@@ -1136,7 +1137,7 @@ function renderTreasureScout(){
   const matched=data.rows.filter(p=>p.course===course&&p.surface===surface&&Math.abs(Number(p.distance)-distance)<=200);
   const overall=avg(data.rows),condition=avg(matched),n=matched.length;
   const rawRows=pastPerformances.filter(p=>p.horseName===h.name);
-  const jraRows=rawRows.filter(p=>p.source?.name==="JRA公式");
+  const jraRows=rawRows.filter(p=>isJraOfficialSourceName(p.source?.name));
   const jraChecked=jraRows.filter(p=>p.verificationStatus!=="要確認"&&!(p.qualityNotes||[]).length).length;
   const jraMismatch=0;
   const jraUnverified=jraRows.length-jraChecked;
