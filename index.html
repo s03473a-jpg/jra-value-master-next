@@ -318,8 +318,6 @@ function writeAppStorage(db,key,value){
 }
 async function initializeStorage(){
  appStorageDb=await openAppStorageDb();
-  await new Promise((resolve,reject)=>{const tx=appStorageDb.transaction("appData","readwrite");const store=tx.objectStore("appData");store.delete("jraWindInfoV1");store.delete("jraWindManualByRaceV1");tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
-  try{localStorage.removeItem("jraWindInfoV1");localStorage.removeItem("jraWindManualByRaceV1");}catch(e){}
   const migrated=[];
  for(const key of APP_STORAGE_KEYS){
   const stored=await readAppStorage(appStorageDb,key);
