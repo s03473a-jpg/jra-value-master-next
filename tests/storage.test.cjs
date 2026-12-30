@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["writeAppStorage", "persistAndWait", "persistBatch"]);
+const required = new Set(["writeAppStorage", "persistAndWait", "persistBatch", "deleteHorse"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -44,6 +44,12 @@ async function makeHarness() {
     localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
     alert(message) { alerts.push(message); },
     console: { error() {} },
+    confirm() { return true; },
+    document: { getElementById() { return { disabled: false, textContent: "" }; } },
+    editingHorseIndex: null,
+    lastCalculated: true,
+    cancelHorseEdit() {},
+    showHorses() {},
     Promise, Map, Set, Error
   });
   vm.runInContext([...declarations.values()].join("\n"), context);
@@ -127,5 +133,19 @@ test("persistAndWait reports abort and restores the prior cache value", async ()
   assert.equal(ok, false);
   assert.deepEqual(await read(h.db, "horses"), ["stored"]);
   assert.deepEqual(h.cache.get("horses"), ["stored"]);
+  assert.equal(h.alerts.length, 1);
+});
+
+
+test("deleteHorse keeps both UI state and cached data intact when persistence aborts", async () => {
+  const h = await makeHarness();
+  const original = [{ name: "Horse A" }, { name: "Horse B" }];
+  h.context.horses = original;
+  h.cache.set("jraHorsesV1", original);
+  forceNextWriteAbort(h.db);
+  await h.context.deleteHorse(0);
+  assert.deepEqual(h.context.horses.map(x => x.name), ["Horse A", "Horse B"]);
+  assert.deepEqual(h.cache.get("jraHorsesV1").map(x => x.name), ["Horse A", "Horse B"]);
+  assert.equal(h.context.horses.length, 2);
   assert.equal(h.alerts.length, 1);
 });
