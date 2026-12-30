@@ -609,6 +609,14 @@ function applyPastBulkTableEdits(){
 
 let parsedJraPrintRaceLapTimes=[];
 let parsedJraPrintRaceLast4F=null,parsedJraPrintRaceLast3F=null;
+function stripJraHorseMark(value){
+ return String(value||"")
+  .replace(/^[\s　]*(?:[〇○◯◎●◉][\s　]*(?:外|地)|[\u3297-\u32FF])[\s　]*/u,"")
+  .replace(/^[\s　]*(?:外|地)(?=\s)/u,"")
+  .replace(/ブリンカー着用/g,"")
+  .replace(/\s*B$/i,"")
+  .trim();
+}
 function parseJraStandardResultTextToTsv(raw){
  const text=String(raw||"").replace(/\*\*/g,"");
  if(!/レース結果/.test(text)||!/ハロンタイム/.test(text)||!/コース：/.test(text)||!/枠\d+\S*\s+\d{1,2}\s+/.test(text))return null;
@@ -638,7 +646,7 @@ function parseJraStandardResultTextToTsv(raw){
   const afterName=joined.slice(prefix?prefix[0].length:0);
   const am=afterName.match(/^(.*?)\s+(牡|牝|セ|せん)\s*(\d+)\s+([\d.]+)\s+(.+?)\s+(\d{1,2}:\d{2}\.\d)(?:\s+(.*))?$/);
   if(!am)continue;
-  const name=clean(am[1]).replace(/ブリンカー着用/g,"").replace(/\s*B$/i,"").trim(),sexAge=am[2]+am[3],carried=am[4],jockey=clean(am[5]),time=am[6];
+  const name=stripJraHorseMark(clean(am[1])),sexAge=am[2]+am[3],carried=am[4],jockey=clean(am[5]),time=am[6];
   const bodyMatch=joined.match(/(\d{3,4})\s*\(([+\-＋－−]?\d+)\)/);
   let last3="",body="",change="",trainer="",pop="",corner="",margin="";
   if(bodyMatch){
@@ -690,7 +698,7 @@ function parseSingleJraPrintPageToTsv(raw){
    const {i,m}=starts[k],block=ls.slice(i,starts[k+1]?.i??ls.length),joined=block.join(" ");
    const ageMatch=joined.match(/(牡|牝|セ|せん)\s*(\d+)/);if(!ageMatch)continue;
    const prefix=joined.match(/^(?:(?:\d{1,2})|中止)\s+枠\d+\S*\s+\d{1,2}\s*/);
-   const name=joined.slice(prefix?prefix[0].length:0,joined.indexOf(ageMatch[0])).replace(/ブリンカー着用/g,"").trim();
+   const name=stripJraHorseMark(joined.slice(prefix?prefix[0].length:0,joined.indexOf(ageMatch[0])));
    const afterAge=joined.slice(joined.indexOf(ageMatch[0])+ageMatch[0].length);
    let main,carried,jockeyAndTime,time,tail="";
    if(m[2]==="中止"){
