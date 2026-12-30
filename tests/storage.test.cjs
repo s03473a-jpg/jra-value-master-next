@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["writeAppStorage", "persistAndWait", "persistBatch", "deleteHorse", "restoreBackup", "importPastPerformanceBulk", "overwritePastPerformanceBulk"]);
+const required = new Set(["writeAppStorage", "persistAndWait", "persistBatch", "deleteHorse", "restoreBackup", "importPastPerformanceBulk", "overwritePastPerformanceBulk", "savePrediction", "saveResult"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -52,9 +52,17 @@ async function makeHarness() {
     alert(message) { alerts.push(message); },
     console: { error() {} },
     confirm() { return true; },
-    document: { getElementById() { return { disabled: false, textContent: "", style: {}, value: "", replaceChildren() {} }; } },
+    document: { getElementById(id) { return this.elements?.[id] || { id, disabled: false, textContent: "", style: {}, value: "", innerHTML: "", replaceChildren() {} }; }, elements: {} },
     editingHorseIndex: null,
     lastCalculated: true,
+    savingPrediction: false,
+    savingResult: false,
+    normalizeRaceDate() { return "2026-12-30"; },
+    getSelectedDistance() { return 1600; },
+    horses: [{ name: "Horse A", probability: 0.7, ev: 1.2 }],
+    predictions: [],
+    refreshPredictionSelect() {},
+    showHistory() {},
     cancelHorseEdit() {},
     showHorses() {},
     renderPastPerformanceList() {},
@@ -311,4 +319,39 @@ test("bulk import commits both datasets together and only then clears the staged
   assert.equal(JSON.stringify(await read(h.db, "jraPastPerformancesV1")), JSON.stringify(h.context.pastPerformances));
   assert.equal(JSON.stringify(await read(h.db, "jraRaceRecordsV1")), JSON.stringify(h.context.raceRecords));
   assert.equal(h.context.pastPerformanceBulkRows.length, 1, "the staged parser data is not part of the saved-data reset stub");
+});
+
+
+test("failed prediction save restores the prior list and does not remove an unrelated first item", async () => {
+  const h = await makeHarness();
+  const existing = { id: "existing", winner: null, horses: [] };
+  h.context.predictions = [existing];
+  h.context.lastCalculated = true;
+  h.context.document.elements = {
+    race: { value: "11R Test" }, raceDate: { value: "2026/12/30" },
+    course: { value: "中山" }, surface: { value: "芝" }, going: { value: "良" },
+    raceStartTime: { value: "" }, raceMeeting: { value: "" }, raceAgeCondition: { value: "" },
+    raceClass: { value: "" }, raceSexCondition: { value: "" }, raceWeightCondition: { value: "" },
+    raceDirection: { value: "" }, previousCourseLayout: { value: "" }, courseLayout: { value: "" },
+    predictionStatus: { textContent: "" }
+  };
+  forceNextWriteAbort(h.db);
+  await h.context.savePrediction();
+  assert.deepEqual(h.context.predictions.map(p => p.id), ["existing"]);
+  assert.equal(h.context.savingPrediction, false);
+});
+
+test("failed result save restores the exact previous result fields", async () => {
+  const h = await makeHarness();
+  const prediction = { id: "p1", winner: "Old Winner", resultAt: "old-timestamp", horses: [{ name: "Horse A" }] };
+  h.context.predictions = [prediction];
+  h.context.document.elements = {
+    predictionSelect: { value: "p1" }, winnerSelect: { value: "Horse A" },
+    resultStatus: { textContent: "" }
+  };
+  forceNextWriteAbort(h.db);
+  await h.context.saveResult();
+  assert.equal(prediction.winner, "Old Winner");
+  assert.equal(prediction.resultAt, "old-timestamp");
+  assert.equal(h.context.savingResult, false);
 });
