@@ -766,29 +766,15 @@ function parseJraPrintPageToTsv(raw){
  const source=String(raw||"");
  const starts=[];const re=/20\d{2}年\s*\d{1,2}月\s*\d{1,2}日[^\n]*回(?:札幌|函館|福島|新潟|東京|中山|中京|京都|阪神|小倉)\d+日/g;
  let m;while((m=re.exec(source))!==null)starts.push(m.index);
- let sections=[];
- if(starts.length>1){
-  sections=starts.map((at,i)=>source.slice(at,starts[i+1]??source.length));
- }else{
-  // 日付・開催情報が冒頭に一度だけある連続貼り付けにも対応。
-  const raceStarts=[];const raceRe=/^[ \t]*(?:第\s*)?(\d{1,2})\s*レース[ \t]*$/gm;
-  while((m=raceRe.exec(source))!==null)raceStarts.push({index:m.index,number:Number(m[1])});
-  const unique=raceStarts.filter((x,i)=>x.number>=1&&x.number<=12&&(!i||x.index-raceStarts[i-1].index>20));
-  if(unique.length>1){
-   const prefix=source.slice(0,unique[0].index);
-   sections=unique.map((x,i)=>prefix+"\n"+source.slice(x.index,unique[i+1]?.index??source.length));
-  }else{
-   parsedJraPrintRaceLapTimes=[];parsedJraPrintRaceLast4F=null;parsedJraPrintRaceLast3F=null;
-   return parseSingleJraPrintPageToTsv(source);
-  }
- }
+ if(starts.length<=1)return parseSingleJraPrintPageToTsv(source);
  const outputs=[];let commonHeader=null;
+ const sections=starts.map((at,i)=>source.slice(at,starts[i+1]??source.length));
  for(const section of sections){
   const parsed=parseSingleJraPrintPageToTsv(section);if(!parsed)continue;
   const rows=parsed.split(/\r?\n/).map(line=>line.split("\t"));if(rows.length<2)continue;
   if(!commonHeader)commonHeader=[...rows[0],"レース全体上り4F","レース全体上り3F"];
   const lap=parsedJraPrintRaceLapTimes.join(","),f4=parsedJraPrintRaceLast4F??"",f3=parsedJraPrintRaceLast3F??"";
-  rows.slice(1).forEach(row=>{while(row.length<rows[0].length)row.push("");const lapIndex=rows[0].indexOf("ラップタイム");if(lapIndex>=0)row[lapIndex]=lap;outputs.push([...row,f4,f3]);});
+  rows.slice(1).forEach(row=>{while(row.length<rows[0].length)row.push("");row[rows[0].indexOf("ラップタイム")]=lap;outputs.push([...row,f4,f3]);});
  }
  parsedJraPrintRaceLapTimes=[];parsedJraPrintRaceLast4F=null;parsedJraPrintRaceLast3F=null;
  return outputs.length?[commonHeader.join("\t"),...outputs.map(r=>r.join("\t"))].join("\n"):null;
