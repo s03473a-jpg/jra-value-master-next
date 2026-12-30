@@ -282,6 +282,7 @@ function updateCourseChangeStatus(){
 const APP_STORAGE_KEYS=["jraHorsesV1","jraPredictionsV1","jraHistory","jraPastPerformancesV1","jraRaceRecordsV1","jraHorseMemosV1"];
 const appStorageCache=new Map();
 let appStorageDb=null,appStorageReady=false,appStorageWriteQueue=Promise.resolve();
+const appStorageChangedKeys=new Set();
 // 保存先のキャッシュを初期化してから、画面データを読み込む。
 horses=loadArray("jraHorsesV1");
 predictions=loadArray("jraPredictionsV1");
@@ -353,6 +354,7 @@ function loadObject(key){
  return value&&typeof value==="object"&&!Array.isArray(value)?value:{};
 }
 function persist(key,value){
+ appStorageChangedKeys.add(key);
  const previous=appStorageCache.get(key);
  appStorageCache.set(key,value);
  if(!appStorageReady){
@@ -1628,12 +1630,17 @@ storageNotice.className="status";
 storageNotice.textContent="端末内データを確認しています…";
 document.querySelector("header").appendChild(storageNotice);
 initializeStorage().then(()=>{
- horses=loadArray("jraHorsesV1");
- predictions=loadArray("jraPredictionsV1");
- history=loadArray("jraHistory");
- pastPerformances=loadArray("jraPastPerformancesV1");
- raceRecords=loadArray("jraRaceRecordsV1");
- commonMemos=loadObject("jraHorseMemosV1");
+ if(!appStorageChangedKeys.has("jraHorsesV1"))horses=loadArray("jraHorsesV1");
+ if(!appStorageChangedKeys.has("jraPredictionsV1"))predictions=loadArray("jraPredictionsV1");
+ if(!appStorageChangedKeys.has("jraHistory"))history=loadArray("jraHistory");
+ if(!appStorageChangedKeys.has("jraPastPerformancesV1"))pastPerformances=loadArray("jraPastPerformancesV1");
+ if(!appStorageChangedKeys.has("jraRaceRecordsV1"))raceRecords=loadArray("jraRaceRecordsV1");
+ if(!appStorageChangedKeys.has("jraHorseMemosV1"))commonMemos=loadObject("jraHorseMemosV1");
+ // 初期化中に行われた登録・編集を初期値で上書きせず、IndexedDBへ反映する。
+ for(const key of appStorageChangedKeys){
+  const value=key==="jraHorsesV1"?horses:key==="jraPredictionsV1"?predictions:key==="jraHistory"?history:key==="jraPastPerformancesV1"?pastPerformances:key==="jraRaceRecordsV1"?raceRecords:key==="jraHorseMemosV1"?commonMemos:undefined;
+  if(value!==undefined)persist(key,value);
+ }
  storageNotice.textContent="端末内データ：読み込み完了（IndexedDB）";
  const pastStorageState=document.getElementById("pastStorageStatus");if(pastStorageState)pastStorageState.innerHTML="<b>保存状態：</b>端末内データの読み込み完了<br><span class=\"small\">保存先：このブラウザのIndexedDB。過去走 "+pastPerformances.length+"件／レース共通情報 "+raceRecords.length+"件。別のブラウザ・端末とは共有されません。</span>";
  document.body.style.pointerEvents="auto";
