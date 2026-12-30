@@ -887,11 +887,11 @@ function previewPastPerformanceBulk(){
   const raceLaps=lapText?lapText.split(/[;,]/).map(x=>Number(x.trim())).filter(Number.isFinite):(groups.size===1?parsedRaceLaps:[]);
   const raceNumber=csvNum(get(firstRow,"レース番号"));
   const raceConditions={ageCondition:get(firstRow,"年齢条件")||null,raceClass:get(firstRow,"クラス")||null,sexCondition:get(firstRow,"性別条件")||null,designation:get(firstRow,"指定条件")||null,weightCondition:get(firstRow,"負担重量条件")||null,courseDirection:get(firstRow,"回り")||null,courseLayout:get(firstRow,"コース形態")||null};
-  return {id:"race-"+raceKey.replace(/[^0-9A-Za-z一-龠ぁ-んァ-ヶ_-]/g,"_"),raceKey,raceDate:normalizeRaceDate(get(firstRow,"レース日")),course:get(firstRow,"競馬場"),raceNumber,distance:csvNum(get(firstRow,"距離")),surface:get(firstRow,"芝ダート")||null,going:get(firstRow,"馬場")||null,weather:get(firstRow,"天候")||null,fieldSize:csvNum(get(firstRow,"出走頭数")),lapTimes:raceLaps,raceLast4F:csvNum(get(firstRow,"レース全体上り4F"))??(groups.size===1?parsedRaceLast4F:null),raceLast3F:csvNum(get(firstRow,"レース全体上り3F"))??(groups.size===1?parsedRaceLast3F:null),...raceConditions,sourceName:get(firstRow,"出典")||"その他・手入力",recordedAt:new Date().toISOString()};
+  return {id:"race-"+raceKey.replace(/[^0-9A-Za-z一-龠ぁ-んァ-ヶ_-]/g,"_"),raceKey,raceDate:normalizeRaceDate(get(firstRow,"レース日")),course:get(firstRow,"競馬場"),raceNumber,distance:csvNum(get(firstRow,"距離")),surface:get(firstRow,"芝ダート")||null,going:get(firstRow,"馬場")||null,weather:get(firstRow,"天候")||null,fieldSize:csvNum(get(firstRow,"出走頭数")),lapTimes:raceLaps,raceLast4F:csvNum(get(firstRow,"レース全体上り4F"))??(groups.size===1?parsedRaceLast4F:null),raceLast3F:csvNum(get(firstRow,"レース全体上り3F"))??(groups.size===1?parsedRaceLast3F:null),...raceConditions,sourceName:get(firstRow,"出典")||"JRA公式結果テキスト（貼り付け取込）",recordedAt:new Date().toISOString()};
  }).filter(r=>r.raceDate&&r.course);
   pastPerformanceBulkRows=rows.slice(1).map((row,i)=>{
   const raceDate=normalizeRaceDate(get(row,"レース日"));
-  const sourceName=get(row,"出典")||"その他・手入力";
+  const sourceName=get(row,"出典")||"JRA公式結果テキスト（貼り付け取込）";
   const record={
    id:"past-bulk-"+Date.now()+"-"+i+"-"+Math.random().toString(36).slice(2,7),
    horseName:get(row,"馬名"),raceDate,course:get(row,"競馬場"),surface:get(row,"芝ダート"),
