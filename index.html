@@ -1768,6 +1768,21 @@ storageNotice.id="storageInitNotice";
 storageNotice.className="status";
 storageNotice.textContent="端末内データを確認しています…";
 document.querySelector("header").appendChild(storageNotice);
+function handleStorageInitializationFailure(e){
+ console.error("IndexedDB初期化失敗:",e);
+ if(appStorageDb){
+  // DBを開けた後の読込・移行失敗時は、未確認データへの上書きを防ぐため操作をロックする。
+  document.body.style.pointerEvents="none";
+  storageNotice.textContent="端末内データの読み込みに失敗しました。保存件数は未確認です。登録・上書き操作をせず、再読み込みまたはバックアップを確認してください。";
+  const pastStorageState=document.getElementById("pastStorageStatus");if(pastStorageState)pastStorageState.innerHTML="<b>保存状態：</b>読み込みエラー。保存件数は未確認です。<br><span class='small'>データを守るため、この画面での登録・上書き・削除は無効です。再読み込み後も同じ場合はバックアップを確認してください。</span>";
+  return;
+ }
+ // IndexedDB自体を利用できない場合に限り、従来のlocalStorage動作へフォールバックする。
+ storageNotice.textContent="IndexedDBを利用できません。既存のlocalStorageデータで動作しています。大容量データの保存には対応できない場合があります。";
+ document.body.style.pointerEvents="auto";
+ updateCourseChangeStatus();
+ showHorses();refreshPredictionSelect();showHistory();renderPastPerformanceList();
+}
 const storageInitializationPromise=initializeStorage().then(async()=>{
  if(!appStorageChangedKeys.has("jraHorsesV1"))horses=loadArray("jraHorsesV1");
  if(!appStorageChangedKeys.has("jraPredictionsV1"))predictions=loadArray("jraPredictionsV1");
@@ -1788,21 +1803,7 @@ const storageInitializationPromise=initializeStorage().then(async()=>{
 updateCourseChangeStatus();
 
 showHorses();refreshPredictionSelect();showHistory();renderPastPerformanceList();
-}).catch(e=>{
- console.error("IndexedDB初期化失敗:",e);
- document.body.style.pointerEvents="auto";
- if(appStorageDb){
-  storageNotice.textContent="端末内データの読み込みに失敗しました。保存件数は未確認です。登録・上書き操作をせず、バックアップを確認してください。";
-  const pastStorageState=document.getElementById("pastStorageStatus");if(pastStorageState)pastStorageState.innerHTML="<b>保存状態：</b>読み込みエラー。保存件数は未確認です。<br><span class=\"small\">データを失わないため、登録・上書き・削除は行わず、再読み込み後も同じ場合はバックアップを確認してください。</span>";
-  return;
- }
- storageNotice.textContent="IndexedDBを利用できません。既存のlocalStorageデータで動作しています。大容量データの保存には対応できない場合があります。";
- document.body.style.pointerEvents="auto";
- 
-updateCourseChangeStatus();
-
-showHorses();refreshPredictionSelect();showHistory();renderPastPerformanceList();
-});
+}).catch(handleStorageInitializationFailure);
 let storageMutationQueue=Promise.resolve();
 function runStorageMutation(task){
  const operation=storageMutationQueue.then(task,task);
