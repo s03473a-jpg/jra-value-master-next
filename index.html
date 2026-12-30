@@ -136,7 +136,7 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 <summary><b>まとめ取り込み</b></summary>
 <div class="small" style="margin:10px 0">JRA公式の複数レース結果をまとめて貼り付けます。レース見出しで分割し、既存の1R解析処理を各レースに適用します。解析後は下の共通プレビューで内容を確認して登録してください。従来の1R取り込み欄とは独立しています。</div>
 <label class="small" for="pastBulk12Text"><b>まとめ貼り付け</b></label>
-<textarea id="pastBulk12Text" rows="10" placeholder="JRA公式レース結果の1R〜12Rをまとめて貼り付け"></textarea>
+<textarea id="pastBulk12Text" rows="10" placeholder="JRA公式レース結果をまとめて貼り付け"></textarea>
 <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
 <button type="button" onclick="previewPastPerformance12Bulk()">読み込み</button>
 <button type="button" class="secondary" onclick="clearPastPerformance12BulkInput()">クリア</button>
@@ -808,10 +808,10 @@ function previewPastPerformance12Bulk(){
  const source=String(input?.value||"").trim();
  if(!source){status.textContent="JRA公式の結果テキストを貼り付けてください。";return;}
  const markers=[],re=/^[ \t]*(?:第\s*)?(\d{1,2})\s*レース[ \t]*$/gm;let m;
- while((m=re.exec(source))!==null){const n=Number(m[1]);if(n>=1&&n<=12)markers.push({index:m.index,number:n});}
+ while((m=re.exec(source))!==null){const n=Number(m[1]);if(n>=1&&n<=72)markers.push({index:m.index,number:n});}
  const unique=markers.filter((x,i)=>!i||x.index-markers[i-1].index>20);
  if(unique.length<2){
-  status.textContent="レース見出し（例：1レース、2レース）が複数見つかりません。1R取り込み欄は変更していません。JRA公式結果ページからレース見出しを含めてコピーしてください。";
+  status.textContent="レース見出しが複数見つかりません。1R取り込み欄は変更していません。JRA公式結果ページからレース見出しを含めてコピーしてください。";
   return;
  }
  const prefix=source.slice(0,unique[0].index),sections=unique.map((x,i)=>prefix+"\n"+source.slice(x.index,unique[i+1]?.index??source.length));
