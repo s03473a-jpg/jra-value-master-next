@@ -36,7 +36,9 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 <div class="sub">JRA競馬分析・期待値計算ツール</div>
 </header>
 
-<details class="card">
+<nav class="card" aria-label="ページ目次" style="margin:12px 0;padding:12px"><b>目次</b><ol style="margin:8px 0 0;padding-left:24px;line-height:2"><li><a href="#raceBulkSection">レース情報・出馬表を一括登録</a></li><li><a href="#pastPerformanceSection">過去走データ登録</a></li><li><a href="#entryPredictionSection">出走馬一覧・期待値予測</a></li><li><a href="#classAbilityRankingSection">クラス別・実力ランキング</a></li><li><a href="#recordResultSection">保存した予測にレース結果を記録</a></li><li><a href="#predictionHistorySection">予測・結果の記録</a></li><li><a href="#dataManagementSection">データ管理</a></li><li><a href="#featureGuideSection">現在の機能について</a></li></ol></nav>
+
+<details class="card" id="raceBulkSection">
 <summary><strong>レース情報・出馬表を一括登録</strong></summary>
 <div style="margin-top:12px">
 
@@ -127,7 +129,7 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 
 
 
-<details class="card" open>
+<details class="card" open id="pastPerformanceSection">
 <summary><strong>過去走データ登録</strong></summary>
 <div style="margin-top:12px">
 
@@ -160,7 +162,7 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 <button id="overwritePastBulkButton" type="button" class="secondary" onclick="overwritePastPerformanceBulk()" disabled>既存データを確認して更新</button>
 </div>
 <button id="showPastBulkEntryButton" type="button" class="secondary" style="display:none;margin:8px 0" onclick="showPastPerformanceBulkInput()">次のJRA結果を登録する</button>
-<div class="status"><div class="status" style="margin:10px 0"><b>クラス別・実力ランキング</b><div class="small">JRA公式の確定済み過去走を使ったランキング</div><button type="button" class="secondary" onclick="toggleClassAbilityRanking()">ランキングを表示／閉じる</button><div id="classAbilityRankingPanel" style="display:none;margin-top:10px"><div id="classAbilityRanking" class="small">ランキングを計算しています…</div></div></div></div>
+
 <div id="pastStorageStatus" class="status" style="margin:10px 0"><b>保存状態：</b>端末内データを確認する前です。読み込み完了までお待ちください。</div>
 <div id="pastPerformanceStatus" class="status">過去走データ：読み込み待ち</div>
 <div id="pastPerformanceEditPanel" class="status" style="display:none"></div>
@@ -177,7 +179,7 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 
 
 
-<details class="card">
+<details class="card" id="entryPredictionSection">
 <summary><strong>出走馬一覧・期待値予測</strong></summary>
 <div style="margin-top:12px">
 
@@ -192,7 +194,12 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 </div>
 </details>
 
-<details class="card">
+<details class="card" id="classAbilityRankingSection">
+<summary><strong>クラス別・実力ランキング</strong></summary>
+<div style="margin-top:12px"><div class="small">JRA公式の確定済み過去走を使ったランキングです。</div><button type="button" class="secondary" onclick="toggleClassAbilityRanking()">ランキングを表示／閉じる</button><div id="classAbilityRankingPanel" style="display:none;margin-top:10px"><div id="classAbilityRanking" class="small">ランキングを計算しています…</div></div></div>
+</details>
+
+<details class="card" id="recordResultSection">
 <summary><strong>保存した予測にレース結果を記録</strong></summary>
 <div style="margin-top:12px">
 
@@ -210,7 +217,7 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 </div>
 </details>
 
-<details class="card">
+<details class="card" id="predictionHistorySection">
 <summary><strong>予測・結果の記録</strong></summary>
 <div style="margin-top:12px">
 
@@ -220,7 +227,7 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 </div>
 </details>
 
-<details class="card">
+<details class="card" id="dataManagementSection">
 <summary><strong>データ管理</strong></summary>
 <div style="margin-top:12px">
 
@@ -238,7 +245,7 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 </div>
 </details>
 
-<details class="card">
+<details class="card" id="featureGuideSection">
 <summary><strong>現在の機能について</strong></summary>
 <div style="margin-top:12px">
 <div class="small">
