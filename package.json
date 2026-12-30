@@ -1,0 +1,12 @@
+{
+  "name": "jra-value-master-next-storage-tests",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "acorn": "8.15.0",
+    "fake-indexeddb": "6.2.4"
+  }
+}
