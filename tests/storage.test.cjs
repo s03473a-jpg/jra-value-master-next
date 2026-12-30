@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["writeAppStorage", "persistAndWait", "persistBatch", "deleteHorse", "restoreBackup"]);
+const required = new Set(["writeAppStorage", "persistAndWait", "persistBatch", "deleteHorse", "restoreBackup", "importPastPerformanceBulk", "overwritePastPerformanceBulk"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -52,7 +52,7 @@ async function makeHarness() {
     alert(message) { alerts.push(message); },
     console: { error() {} },
     confirm() { return true; },
-    document: { getElementById() { return { disabled: false, textContent: "" }; } },
+    document: { getElementById() { return { disabled: false, textContent: "", style: {}, value: "", replaceChildren() {} }; } },
     editingHorseIndex: null,
     lastCalculated: true,
     cancelHorseEdit() {},
@@ -61,6 +61,12 @@ async function makeHarness() {
     refreshPredictionSelect() {},
     showHistory() {},
     validateBackup() { return ""; },
+    applyPastBulkTableEdits() {},
+    clearPastPerformanceBulkInput() {},
+    pastPerformanceBulkRows: [],
+    pastPerformanceBulkRaceRecords: [],
+    pastPerformances: [],
+    raceRecords: [],
     Promise, Map, Set, Error
   });
   vm.runInContext([...declarations.values()].join("\n"), context);
@@ -243,4 +249,49 @@ test("restoreBackup commits all six datasets before replacing in-memory state", 
     ["jraRaceRecordsV1", h.context.raceRecords],
     ["jraHorseMemosV1", h.context.commonMemos]
   ]) assert.equal(JSON.stringify(await read(h.db, key)), JSON.stringify(expected), key);
+});
+
+
+function setupBulkImportState(context) {
+  context.pastPerformances = [{ id: "old-past", horseName: "Old Horse", raceDate: "2025-01-01", course: "東京", distance: 1600 }];
+  context.raceRecords = [{ id: "old-race", raceKey: "old-race-key", lapTimes: [12.1] }];
+  context.pastPerformanceBulkRows = [{
+    errors: [], duplicate: false,
+    record: { id: "new-past", horseName: "New Horse", raceDate: "2025-02-01", course: "中山", raceNumber: 1, distance: 1800, surface: "芝" }
+  }];
+  context.pastPerformanceBulkRaceRecords = [{
+    id: "new-race", raceKey: "2025-02-01|中山|1|1800|芝", raceDate: "2025-02-01", course: "中山", raceNumber: 1, distance: 1800, surface: "芝", lapTimes: [12.2]
+  }];
+  context.cache.set("jraPastPerformancesV1", context.pastPerformances);
+  context.cache.set("jraRaceRecordsV1", context.raceRecords);
+}
+
+test("bulk import restores both in-memory datasets and leaves IndexedDB unchanged on atomic abort", async () => {
+  const h = await makeHarness();
+  setupBulkImportState(h);
+  await putInitial(h.db, "jraPastPerformancesV1", h.context.pastPerformances);
+  await putInitial(h.db, "jraRaceRecordsV1", h.context.raceRecords);
+  const oldPast = h.context.pastPerformances, oldRaces = h.context.raceRecords;
+  forceNextWriteAbort(h.db);
+  await h.context.importPastPerformanceBulk();
+  assert.equal(h.context.pastPerformances, oldPast);
+  assert.equal(h.context.raceRecords, oldRaces);
+  assert.equal(JSON.stringify(await read(h.db, "jraPastPerformancesV1")), JSON.stringify(oldPast));
+  assert.equal(JSON.stringify(await read(h.db, "jraRaceRecordsV1")), JSON.stringify(oldRaces));
+  assert.equal(h.alerts.length, 1);
+});
+
+test("bulk overwrite restores existing records and keeps both storage keys unchanged on abort", async () => {
+  const h = await makeHarness();
+  setupBulkImportState(h);
+  const oldPast = h.context.pastPerformances, oldRaces = h.context.raceRecords;
+  await putInitial(h.db, "jraPastPerformancesV1", oldPast);
+  await putInitial(h.db, "jraRaceRecordsV1", oldRaces);
+  forceNextWriteAbort(h.db);
+  await h.context.overwritePastPerformanceBulk();
+  assert.equal(h.context.pastPerformances, oldPast);
+  assert.equal(h.context.raceRecords, oldRaces);
+  assert.equal(JSON.stringify(await read(h.db, "jraPastPerformancesV1")), JSON.stringify(oldPast));
+  assert.equal(JSON.stringify(await read(h.db, "jraRaceRecordsV1")), JSON.stringify(oldRaces));
+  assert.equal(h.alerts.length, 1);
 });
