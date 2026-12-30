@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["writeAppStorage", "readAppStorage", "initializeStorage", "persistAndWait", "persistBatch", "runStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
+const required = new Set(["writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -58,7 +58,9 @@ async function makeHarness() {
     alert(message) { alerts.push(message); },
     console: { error() {}, info() {} },
     confirm() { return true; },
-    document: { getElementById(id) { return this.elements?.[id] || { id, disabled: false, textContent: "", style: {}, value: "", innerHTML: "", replaceChildren() {} }; }, elements: {} },
+    document: { body: { style: {} }, getElementById(id) { return this.elements?.[id] || { id, disabled: false, textContent: "", style: {}, value: "", innerHTML: "", replaceChildren() {} }; }, elements: {} },
+    storageNotice: { textContent: "" },
+    updateCourseChangeStatus() {},
     editingHorseIndex: null,
     lastCalculated: true,
     savingPrediction: false,
@@ -456,3 +458,36 @@ test("initial migration rescues legacy data once, but never resurrects it after 
   assert.deepEqual(JSON.parse(JSON.stringify(h.context.appStorageCache.get("jraHorsesV1"))), []);
   assert.deepEqual(await read(h.db, "jraHorsesV1"), []);
 });
+
+test("storage initialization failure locks editing when IndexedDB was opened", () => {
+  const h = makeFailureHarness(true);
+  h.context.handleStorageInitializationFailure(new Error("migration read failed"));
+  assert.equal(h.context.document.body.style.pointerEvents, "none");
+  assert.match(h.context.storageNotice.textContent, /保存件数は未確認/);
+  assert.match(h.context.document.elements.pastStorageStatus.innerHTML, /登録・上書き・削除は無効/);
+});
+
+test("storage initialization falls back to localStorage only when IndexedDB could not be opened", () => {
+  const h = makeFailureHarness(false);
+  h.context.handleStorageInitializationFailure(new Error("IndexedDB unavailable"));
+  assert.equal(h.context.document.body.style.pointerEvents, "auto");
+  assert.match(h.context.storageNotice.textContent, /localStorageデータで動作/);
+});
+
+function makeFailureHarness(hasDatabase) {
+  const body = { style: {} };
+  const elements = { pastStorageStatus: { innerHTML: "" } };
+  const context = vm.createContext({
+    appStorageDb: hasDatabase ? {} : null,
+    document: { body, getElementById(id) { return elements[id] || null; } },
+    storageNotice: { textContent: "" },
+    console: { error() {} },
+    updateCourseChangeStatus() {},
+    showHorses() {},
+    refreshPredictionSelect() {},
+    showHistory() {},
+    renderPastPerformanceList() {}
+  });
+  vm.runInContext(declarations.get("handleStorageInitializationFailure"), context);
+  return { context };
+}
