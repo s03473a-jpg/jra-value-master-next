@@ -1466,7 +1466,7 @@ async function registerEntryCard(){
 async function deleteHorse(index){
  const h=horses[index];if(!h)return;
  if(!confirm("「"+h.name+"」を出走馬一覧から削除しますか？保存済みの過去走データや過去の予測記録は削除されません。"))return;
- const previous=horses.slice();horses.splice(index,1);if(!await persistAndWait("jraHorsesV1",horses)){horses=previous;return;}if(editingHorseIndex===index)cancelHorseEdit();else if(editingHorseIndex!==null&&editingHorseIndex>index)editingHorseIndex--;
+ const previous=horses.slice();horses=horses.filter((_,i)=>i!==index);if(!await persistAndWait("jraHorsesV1",horses)){horses=previous;return;}if(editingHorseIndex===index)cancelHorseEdit();else if(editingHorseIndex!==null&&editingHorseIndex>index)editingHorseIndex--;
  lastCalculated=false;document.getElementById("savePredictionButton").disabled=true;
  document.getElementById("predictionStatus").textContent="出走馬を変更しました。もう一度計算してください。";
  showHorses();
