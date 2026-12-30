@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["writeAppStorage", "persistAndWait", "persistBatch", "deleteHorse", "restoreBackup", "importPastPerformanceBulk", "overwritePastPerformanceBulk", "savePrediction", "saveResult", "deletePastPerformance", "deleteRaceRecord"]);
+const required = new Set(["writeAppStorage", "persistAndWait", "persistBatch", "runStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -47,7 +47,7 @@ async function makeHarness() {
     appStorageChangedKeys: changed,
     appStorageReady: true,
     appStorageDb: db,
-    appStorageWriteQueue: Promise.resolve(),
+    appStorageWriteQueue: Promise.resolve(),\n    storageMutationQueue: Promise.resolve(),
     localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
     alert(message) { alerts.push(message); },
     console: { error() {} },
@@ -373,4 +373,28 @@ test("failed race-record deletion restores the original race list", async () => 
   forceNextWriteAbort(h.db);
   await h.context.deleteRaceRecord("race-1");
   assert.deepEqual(h.context.raceRecords.map(x => x.raceKey), ["race-1", "race-2"]);
+});
+
+test("overlapping prediction and result saves are serialized across mutation and rollback", async () => {
+  const h = await makeHarness();
+  const existing = { id: "existing", winner: null, resultAt: null, horses: [{ name: "Horse A" }] };
+  h.context.predictions = [existing];
+  h.context.lastCalculated = true;
+  h.context.horses = [{ name: "Horse B", probability: 0.4, ev: 1.1 }];
+  h.context.document.elements = {
+    race: { value: "11R Test" }, raceDate: { value: "2026/12/30" },
+    course: { value: "中山" }, surface: { value: "芝" }, going: { value: "良" },
+    raceStartTime: { value: "" }, raceMeeting: { value: "" }, raceAgeCondition: { value: "" },
+    raceClass: { value: "" }, raceSexCondition: { value: "" }, raceWeightCondition: { value: "" },
+    raceDirection: { value: "" }, previousCourseLayout: { value: "" }, courseLayout: { value: "" },
+    predictionStatus: { textContent: "" }, predictionSelect: { value: "existing" },
+    winnerSelect: { value: "Horse A" }, resultStatus: { textContent: "" }
+  };
+  forceNextWriteAbort(h.db);
+  const first = h.context.savePrediction();
+  const second = h.context.saveResult();
+  await Promise.all([first, second]);
+  assert.equal(h.context.predictions.length, 1, "failed new prediction must be rolled back");
+  assert.equal(h.context.predictions[0].winner, "Horse A", "queued result save must remain applied");
+  assert.equal(JSON.stringify(await read(h.db, "jraPredictionsV1")), JSON.stringify(h.context.predictions));
 });
