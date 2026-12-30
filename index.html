@@ -316,6 +316,16 @@ horses=loadArray("jraHorsesV1");
 predictions=loadArray("jraPredictionsV1");
 history=loadArray("jraHistory");
 pastPerformances=loadArray("jraPastPerformancesV1");
+let jraPasteValidationMigrated=false;
+pastPerformances=pastPerformances.map(p=>{
+ if(!isJraOfficialSourceName(p.source?.name))return p;
+ const next={...p,...validatePastPerformanceRecord(p)};
+ const nextCheck={status:"対象外",note:"JRA公式結果テキスト貼り付けのため外部照合不要",checkedAt:null};
+ if(JSON.stringify(p.officialCheck||{})!==JSON.stringify(nextCheck)){next.officialCheck=nextCheck;}
+ if(p.verificationStatus!==next.verificationStatus||JSON.stringify(p.qualityNotes||[])!==JSON.stringify(next.qualityNotes||[])||JSON.stringify(p.officialCheck||{})!==JSON.stringify(nextCheck)){jraPasteValidationMigrated=true;}
+ return next;
+});
+if(jraPasteValidationMigrated)persist("jraPastPerformancesV1",pastPerformances);
 raceRecords=loadArray("jraRaceRecordsV1");
 commonMemos=loadObject("jraHorseMemosV1");
 function openAppStorageDb(){
@@ -435,7 +445,8 @@ function validatePastPerformanceRecord(record){
  }
  if(Array.isArray(record.lapTimes)&&record.lapTimes.length&&record.lapTimes.some(x=>!Number.isFinite(x)||x<8||x>30))notes.push("ラップタイムの値を確認");
  const isJraPaste=isJraOfficialSourceName(record.source?.name);
- return {verificationStatus:notes.length?"要確認":(isJraPaste?"確定":"登録完了"),qualityNotes:notes,validationCheckedAt:new Date().toISOString()};
+ const coreValid=/^\\d{4}-\\d{2}-\\d{2}$/.test(date)&&!notes.some(n=>n==="実在しないレース日"||n==="レース日が未来日")&&["札幌","函館","福島","新潟","東京","中山","中京","京都","阪神","小倉"].includes(record.course)&&["芝","ダート","障害"].includes(record.surface)&&Number.isInteger(record.distance)&&record.distance>=1000&&record.distance<=5000&&Number.isInteger(record.finishPosition)&&record.finishPosition>=1&&record.finishPosition<=30&&Number.isInteger(record.fieldSize)&&record.fieldSize>=2&&record.fieldSize<=30&&record.finishPosition<=record.fieldSize;
+ return {verificationStatus:isJraPaste?(coreValid?"確定":"要確認"):(notes.length?"要確認":"登録完了"),qualityNotes:notes.filter(n=>!isJraPaste||!/^出典URL未登録/.test(n)),validationCheckedAt:new Date().toISOString()};
 }
 
 let pastPerformanceBulkRows=[];
@@ -1128,7 +1139,7 @@ function getCanonicalHorsePastRows(name){
   });
   const rows=[];let conflicts=0,incomplete=0,needsReview=0;
   groups.forEach(group=>{
-   const valid=group.filter(p=>p.verificationStatus!=="要確認"&&!(p.qualityNotes||[]).length&&Number.isInteger(Number(p.finishPosition))&&Number(p.finishPosition)>0&&Number.isInteger(Number(p.fieldSize))&&Number(p.fieldSize)>1&&Number(p.finishPosition)<=Number(p.fieldSize));
+   const valid=group.filter(p=>isJraOfficialSourceName(p.source?.name)&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(p.raceDate||""))&&["札幌","函館","福島","新潟","東京","中京","京都","阪神","小倉","中山"].includes(p.course)&&["芝","ダート","障害"].includes(p.surface)&&Number.isInteger(Number(p.distance))&&Number(p.distance)>=1000&&Number(p.distance)<=5000&&Number.isInteger(Number(p.finishPosition))&&Number(p.finishPosition)>0&&Number.isInteger(Number(p.fieldSize))&&Number(p.fieldSize)>1&&Number(p.finishPosition)<=Number(p.fieldSize));
    if(!valid.length){
     if(group.some(p=>p.verificationStatus==="要確認"||(p.qualityNotes||[]).length))needsReview++;
     else incomplete++;
