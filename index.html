@@ -319,6 +319,8 @@ function updateCourseChangeStatus(){
 }
 // IndexedDBを主保存先にし、旧localStorageから初回移行する。
 const APP_STORAGE_KEYS=["jraHorsesV1","jraPredictionsV1","jraHistory","jraPastPerformancesV1","jraRaceRecordsV1","jraHorseMemosV1"];
+// 旧localStorageの空データ救済は初回移行時だけに限定する。
+const APP_STORAGE_MIGRATION_KEY="__jraStorageMigrationV2";
 const appStorageCache=new Map();
 let appStorageDb=null,appStorageReady=false,appStorageWriteQueue=Promise.resolve();
 const appStorageChangedKeys=new Set();
@@ -380,7 +382,9 @@ function normalizeStoredJraOfficialPastRows(value){
 }
 async function initializeStorage(){
  appStorageDb=await openAppStorageDb();
-  const migrated=[];
+ const migrationState=await readAppStorage(appStorageDb,APP_STORAGE_MIGRATION_KEY);
+ const allowLegacyRescue=!migrationState.found;
+ const migrated=[];
  for(const key of APP_STORAGE_KEYS){
   const stored=await readAppStorage(appStorageDb,key);
   let legacy=null;
@@ -390,7 +394,7 @@ async function initializeStorage(){
    const storedEmpty=Array.isArray(value)?value.length===0:(value&&typeof value==="object"?Object.keys(value).length===0:value==null);
    const legacyHasData=Array.isArray(legacy)?legacy.length>0:(legacy&&typeof legacy==="object"?Object.keys(legacy).length>0:false);
    // IndexedDBに空データだけが先に作られ、旧localStorageに実データが残っている場合は旧データを救済する。
-   if(storedEmpty&&legacyHasData){value=legacy;await writeAppStorage(appStorageDb,key,value);migrated.push(key+"（空データから救済）");}
+   if(allowLegacyRescue&&storedEmpty&&legacyHasData){value=legacy;await writeAppStorage(appStorageDb,key,value);migrated.push(key+"（初回移行時の空データから救済）");}
    if(key==="jraPastPerformancesV1"){
     const normalized=normalizeStoredJraOfficialPastRows(value);
     value=normalized.value;
@@ -410,6 +414,8 @@ async function initializeStorage(){
   await writeAppStorage(appStorageDb,key,value);
   if(legacy!==null)migrated.push(key);
  }
+ // 移行完了をIndexedDBに記録し、次回以降に古いlocalStorageの値が空データを復活させない。
+ await writeAppStorage(appStorageDb,APP_STORAGE_MIGRATION_KEY,true);
  appStorageReady=true;
  console.info("JRA VALUE MASTER: IndexedDB ready; migrated:",migrated);
 }
