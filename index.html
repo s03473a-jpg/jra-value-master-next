@@ -1448,7 +1448,7 @@ async function registerEntryCard(){
 async function deleteHorse(index){
  const h=horses[index];if(!h)return;
  if(!confirm("「"+h.name+"」を出走馬一覧から削除しますか？保存済みの過去走データや過去の予測記録は削除されません。"))return;
- horses.splice(index,1);if(!await persistAndWait("jraHorsesV1",horses))return;if(editingHorseIndex===index)cancelHorseEdit();else if(editingHorseIndex!==null&&editingHorseIndex>index)editingHorseIndex--;
+ const previous=horses.slice();horses.splice(index,1);if(!await persistAndWait("jraHorsesV1",horses)){horses=previous;return;}if(editingHorseIndex===index)cancelHorseEdit();else if(editingHorseIndex!==null&&editingHorseIndex>index)editingHorseIndex--;
  lastCalculated=false;document.getElementById("savePredictionButton").disabled=true;
  document.getElementById("predictionStatus").textContent="出走馬を変更しました。もう一度計算してください。";
  showHorses();
@@ -1735,7 +1735,7 @@ storageNotice.id="storageInitNotice";
 storageNotice.className="status";
 storageNotice.textContent="端末内データを確認しています…";
 document.querySelector("header").appendChild(storageNotice);
-const storageInitializationPromise=initializeStorage().then(()=>{
+const storageInitializationPromise=initializeStorage().then(async()=>{
  if(!appStorageChangedKeys.has("jraHorsesV1"))horses=loadArray("jraHorsesV1");
  if(!appStorageChangedKeys.has("jraPredictionsV1"))predictions=loadArray("jraPredictionsV1");
  if(!appStorageChangedKeys.has("jraHistory"))history=loadArray("jraHistory");
@@ -1747,6 +1747,7 @@ const storageInitializationPromise=initializeStorage().then(()=>{
   const value=key==="jraHorsesV1"?horses:key==="jraPredictionsV1"?predictions:key==="jraHistory"?history:key==="jraPastPerformancesV1"?pastPerformances:key==="jraRaceRecordsV1"?raceRecords:key==="jraHorseMemosV1"?commonMemos:undefined;
   if(value!==undefined)persist(key,value);
  }
+ await appStorageWriteQueue;
  storageNotice.textContent="端末内データ：読み込み完了（IndexedDB）";
  const pastStorageState=document.getElementById("pastStorageStatus");if(pastStorageState)pastStorageState.innerHTML="<b>保存状態：</b>端末内データの読み込み完了<br><span class=\"small\">保存先：このブラウザのIndexedDB。過去走 "+pastPerformances.length+"件／レース共通情報 "+raceRecords.length+"件。別のブラウザ・端末とは共有されません。</span>";
  document.body.style.pointerEvents="auto";
