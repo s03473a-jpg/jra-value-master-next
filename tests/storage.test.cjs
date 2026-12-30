@@ -252,7 +252,8 @@ test("restoreBackup commits all six datasets before replacing in-memory state", 
 });
 
 
-function setupBulkImportState(context) {
+function setupBulkImportState(h) {
+  const context = h.context;
   context.pastPerformances = [{ id: "old-past", horseName: "Old Horse", raceDate: "2025-01-01", course: "東京", distance: 1600 }];
   context.raceRecords = [{ id: "old-race", raceKey: "old-race-key", lapTimes: [12.1] }];
   context.pastPerformanceBulkRows = [{
@@ -262,8 +263,8 @@ function setupBulkImportState(context) {
   context.pastPerformanceBulkRaceRecords = [{
     id: "new-race", raceKey: "2025-02-01|中山|1|1800|芝", raceDate: "2025-02-01", course: "中山", raceNumber: 1, distance: 1800, surface: "芝", lapTimes: [12.2]
   }];
-  context.cache.set("jraPastPerformancesV1", context.pastPerformances);
-  context.cache.set("jraRaceRecordsV1", context.raceRecords);
+  h.cache.set("jraPastPerformancesV1", context.pastPerformances);
+  h.cache.set("jraRaceRecordsV1", context.raceRecords);
 }
 
 test("bulk import restores both in-memory datasets and leaves IndexedDB unchanged on atomic abort", async () => {
