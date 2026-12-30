@@ -301,6 +301,7 @@ let horses=[],predictions=[],history=[],pastPerformances=[],raceRecords=[],commo
 
 let lastCalculated=false;
 let editingHorseIndex=null;
+let savingPrediction=false,savingResult=false;
 
 function getSelectedDistance(){
  const selected=document.getElementById("distance").value;
@@ -1518,11 +1519,16 @@ async function savePrediction(){
   horses:horses.map(h=>({name:h.name,horseNumber:h.horseNumber||null,frameNumber:h.frameNumber||null,runningStyle:h.runningStyle||"unknown",odds:h.odds,rating:h.rating,probability:h.probability,ev:h.ev,commonMemo:h.commonMemo||"",raceMemo:h.raceMemo||"",sire:h.sire||"",damsire:h.damsire||"",blinkers:h.blinkers||"unknown"})),
   winner:null,resultAt:null
  };
- predictions.unshift(item);
- if(!await persistAndWait("jraPredictionsV1",predictions)){predictions.shift();return;}
- document.getElementById("predictionStatus").textContent="予測を保存しました。保存後の予測内容は固定され、あとから結果と照合できます。";
- refreshPredictionSelect();
- showHistory();
+ if(savingPrediction)return;
+ savingPrediction=true;
+ const previousPredictions=predictions;
+ predictions=[item,...previousPredictions];
+ try{
+  if(!await persistAndWait("jraPredictionsV1",predictions)){predictions=previousPredictions;return;}
+  document.getElementById("predictionStatus").textContent="予測を保存しました。保存後の予測内容は固定され、あとから結果と照合できます。";
+  refreshPredictionSelect();
+  showHistory();
+ }finally{savingPrediction=false;}
 }
 function refreshPredictionSelect(){
  const select=document.getElementById("predictionSelect");
@@ -1545,10 +1551,15 @@ async function saveResult(){
  const winner=document.getElementById("winnerSelect").value;
  const p=predictions.find(x=>x.id===id);
  if(!p||!winner){alert("対象レースと1着馬を選択してください。");return;}
+ if(savingResult)return;
+ savingResult=true;
+ const previousWinner=p.winner,previousResultAt=p.resultAt;
  p.winner=winner;p.resultAt=new Date().toISOString();
- if(!await persistAndWait("jraPredictionsV1",predictions)){p.winner=null;p.resultAt=null;return;}
- document.getElementById("resultStatus").textContent="結果を保存しました。予測との照合記録に追加されました。";
- refreshPredictionSelect();showHistory();
+ try{
+  if(!await persistAndWait("jraPredictionsV1",predictions)){p.winner=previousWinner;p.resultAt=previousResultAt;return;}
+  document.getElementById("resultStatus").textContent="結果を保存しました。予測との照合記録に追加されました。";
+  refreshPredictionSelect();showHistory();
+ }finally{savingResult=false;}
 }
 function showHistory(){
  const box=document.getElementById("history");
