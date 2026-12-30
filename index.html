@@ -1034,7 +1034,7 @@ function previewPastPerformanceBulk(){
  const overwrite=document.getElementById("overwritePastBulkButton");if(overwrite)overwrite.disabled=true;
 }
 }
-async function overwritePastPerformanceBulk(){
+async function overwritePastPerformanceBulkUnlocked(){
  applyPastBulkTableEdits();
  const selectedKeys=new Set(pastPerformanceBulkRaceRecords.filter(r=>!r.excluded).map(r=>r.raceKey));
  const incoming=pastPerformanceBulkRows.filter(x=>!x.errors.length&&selectedKeys.has([x.record.raceDate,x.record.course,x.record.raceNumber??"",x.record.distance??"",x.record.surface].join("|"))).map(x=>x.record);
@@ -1065,7 +1065,7 @@ async function overwritePastPerformanceBulk(){
  renderPastPerformanceList();
  clearPastPerformanceBulkInput("登録内容を保存しました。貼り付け欄とプレビューを閉じました。保存済みデータは残っています。",true);
 }
-async function importPastPerformanceBulk(){
+async function importPastPerformanceBulkUnlocked(){
  applyPastBulkTableEdits();
  const selectedKeys=new Set(pastPerformanceBulkRaceRecords.filter(r=>!r.excluded).map(r=>r.raceKey));
  const valid=pastPerformanceBulkRows.filter(x=>!x.errors.length&&!x.duplicate&&selectedKeys.has([x.record.raceDate,x.record.course,x.record.raceNumber??"",x.record.distance??"",x.record.surface].join("|")));
@@ -1090,7 +1090,7 @@ function editPastPerformance(id){
  panel.style.display="block";panel.scrollIntoView({behavior:"smooth",block:"center"});
 }
 function cancelPastPerformanceEditPanel(){const panel=document.getElementById("pastPerformanceEditPanel");if(panel){panel.style.display="none";panel.innerHTML="";delete panel.dataset.recordId;}}
-async function savePastPerformanceEdit(){
+async function savePastPerformanceEditUnlocked(){
  const panel=document.getElementById("pastPerformanceEditPanel"),id=panel?.dataset.recordId;
  const oldRecord=pastPerformances.find(x=>x.id===id);if(!oldRecord)return;
  const next={...oldRecord};
@@ -1109,7 +1109,7 @@ async function savePastPerformanceEdit(){
  cancelPastPerformanceEditPanel();renderPastPerformanceList();
  document.getElementById("pastPerformanceStatus").textContent="過去走データを手動編集して保存しました。入力内容を再チェックしました。JRA公式の貼り付け記録は自動照合の対象外です。";
 }
-async function deletePastPerformance(id){
+async function deletePastPerformanceUnlocked(id){
  const p=pastPerformances.find(x=>x.id===id);if(!p)return;
  if(!confirm(p.horseName+" の "+p.raceDate+" の記録を削除しますか？この操作は元に戻せません。"))return;
  const old=pastPerformances.slice();pastPerformances=pastPerformances.filter(x=>x.id!==id);
@@ -1118,9 +1118,9 @@ async function deletePastPerformance(id){
 }
 function togglePastDeleteSelection(checked){document.querySelectorAll(".past-delete-check").forEach(x=>x.checked=checked);}
 function toggleRaceDeleteSelection(checked){document.querySelectorAll(".race-delete-check").forEach(x=>x.checked=checked);}
-async function deleteSelectedPastPerformances(){const ids=new Set(Array.from(document.querySelectorAll(".past-delete-check:checked")).map(x=>x.value));if(!ids.size){alert("削除する過去走にチェックを入れてください。");return;}if(!confirm("選択した過去走 "+ids.size+"件を削除します。レース共通情報は削除されません。元に戻せません。よろしいですか？"))return;const old=pastPerformances.slice();pastPerformances=pastPerformances.filter(x=>!ids.has(String(x.id)));if(!await persistAndWait("jraPastPerformancesV1",pastPerformances)){pastPerformances=old;return;}renderPastPerformanceList();}
-async function deleteRaceRecord(raceKey){const r=raceRecords.find(x=>x.raceKey===raceKey);if(!r)return;if(!confirm(r.raceDate+" "+r.course+" "+(r.raceNumber||"")+"R のレース共通情報を削除しますか？馬ごとの過去走データは残ります。"))return;const old=raceRecords.slice();raceRecords=raceRecords.filter(x=>x.raceKey!==raceKey);if(!await persistAndWait("jraRaceRecordsV1",raceRecords)){raceRecords=old;return;}renderPastPerformanceList();}
-async function deleteSelectedRaceRecords(){const keys=new Set(Array.from(document.querySelectorAll(".race-delete-check:checked")).map(x=>x.value));if(!keys.size){alert("削除するレースにチェックを入れてください。");return;}if(!confirm("選択したレース共通情報 "+keys.size+"件を削除します。馬ごとの過去走データは削除されません。元に戻せません。よろしいですか？"))return;const old=raceRecords.slice();raceRecords=raceRecords.filter(x=>!keys.has(String(x.raceKey)));if(!await persistAndWait("jraRaceRecordsV1",raceRecords)){raceRecords=old;return;}renderPastPerformanceList();}
+async function deleteSelectedPastPerformancesUnlocked(){const ids=new Set(Array.from(document.querySelectorAll(".past-delete-check:checked")).map(x=>x.value));if(!ids.size){alert("削除する過去走にチェックを入れてください。");return;}if(!confirm("選択した過去走 "+ids.size+"件を削除します。レース共通情報は削除されません。元に戻せません。よろしいですか？"))return;const old=pastPerformances.slice();pastPerformances=pastPerformances.filter(x=>!ids.has(String(x.id)));if(!await persistAndWait("jraPastPerformancesV1",pastPerformances)){pastPerformances=old;return;}renderPastPerformanceList();}
+async function deleteRaceRecordUnlocked(raceKey){const r=raceRecords.find(x=>x.raceKey===raceKey);if(!r)return;if(!confirm(r.raceDate+" "+r.course+" "+(r.raceNumber||"")+"R のレース共通情報を削除しますか？馬ごとの過去走データは残ります。"))return;const old=raceRecords.slice();raceRecords=raceRecords.filter(x=>x.raceKey!==raceKey);if(!await persistAndWait("jraRaceRecordsV1",raceRecords)){raceRecords=old;return;}renderPastPerformanceList();}
+async function deleteSelectedRaceRecordsUnlocked(){const keys=new Set(Array.from(document.querySelectorAll(".race-delete-check:checked")).map(x=>x.value));if(!keys.size){alert("削除するレースにチェックを入れてください。");return;}if(!confirm("選択したレース共通情報 "+keys.size+"件を削除します。馬ごとの過去走データは削除されません。元に戻せません。よろしいですか？"))return;const old=raceRecords.slice();raceRecords=raceRecords.filter(x=>!keys.has(String(x.raceKey)));if(!await persistAndWait("jraRaceRecordsV1",raceRecords)){raceRecords=old;return;}renderPastPerformanceList();}
 function normalizeRankingClass(value,ageCondition){
  const raw=String(value||"").replace(/\s/g,"");if(!raw)return "";
  const age=String(ageCondition||"").match(/(2|3)歳/),prefix=age?age[1]+"歳 ":"";
@@ -1440,7 +1440,7 @@ function entryCardRows(){
  const directionMatch=raw.match(/メートル（(?:芝|ダート)・(右|左|直線)/);
  return {entries,raceMeta:{date:dateMatch?dateMatch[1]+"/"+String(dateMatch[2]).padStart(2,"0")+"/"+String(dateMatch[3]).padStart(2,"0"):null,course:venueMatch?venueMatch[1]:null,race:raceMatch,distance:distanceMatch?Number(distanceMatch[1].replace(/,/g,"")):null,surface:distanceMatch?distanceMatch[2]:null,startTime:startMatch?startMatch[1].padStart(2,"0")+":"+startMatch[2]:null,meeting:meetingMatch?meetingMatch[1]:null,ageCondition:ageMatch?ageMatch[1]:null,raceClass:classMatch?classMatch[1]:null,sexCondition:sexMatch?sexMatch[1].replace(/\s+/g,""):null,weightCondition:weightMatch?weightMatch[1]:null,direction:directionMatch?directionMatch[1]:null}};
 }
-async function registerEntryCard(){
+async function registerEntryCardUnlocked(){
  const button=document.getElementById("registerEntryCardButton");if(button)button.disabled=true;
  try{if(typeof storageInitializationPromise!=="undefined")await storageInitializationPromise;await appStorageWriteQueue;}catch(e){if(button)button.disabled=false;alert("端末内データの読み込みが完了していません。再読み込みしてからもう一度お試しください。");return;}
  const result=entryCardRows();if(result.error){if(button)button.disabled=false;alert(result.error);return;}
@@ -1470,7 +1470,7 @@ async function registerEntryCard(){
  document.getElementById("entryCardStatus").textContent="登録・端末内保存を確認しました。出走馬"+next.length+"頭／レース情報1件。下の出走馬一覧とお宝馬スカウターを確認してください。";
  if(button)button.disabled=false;
 }
-async function deleteHorse(index){
+async function deleteHorseUnlocked(index){
  const h=horses[index];if(!h)return;
  if(!confirm("「"+h.name+"」を出走馬一覧から削除しますか？保存済みの過去走データや過去の予測記録は削除されません。"))return;
  const previous=horses.slice();horses=horses.filter((_,i)=>i!==index);if(!await persistAndWait("jraHorsesV1",horses)){horses=previous;return;}if(editingHorseIndex===index)cancelHorseEdit();else if(editingHorseIndex!==null&&editingHorseIndex>index)editingHorseIndex--;
@@ -1499,7 +1499,7 @@ function showHorses(){
  horses.map((h,i)=>`<tr><td>${h.frameNumber?h.frameNumber+"枠・":""}${h.horseNumber?h.horseNumber+"番 ":""}${escapeHTML(h.name)}<div class="small">${escapeHTML(h.jockey||"騎手未取得")}${h.carriedWeight!=null?"・"+h.carriedWeight+"kg":""}</div></td><td>${Number.isFinite(Number(h.odds))&&Number(h.odds)>0?Number(h.odds).toFixed(1):"未取得"}</td><td>${h.pastPerformanceCount||0}件${h.pastPerformanceCount?"":"（データなし）"}</td><td>${h.probability===undefined?"未計算":(h.probability*100).toFixed(1)+"%"}</td><td class="${h.ev===undefined||h.ev===null?"":h.ev>=1?"good":"bad"}">${h.ev===undefined||h.ev===null?"算出不可":h.ev.toFixed(2)}</td><td><button class="secondary" onclick="deleteHorse(${i})">削除</button></td></tr>`).join("")+"</table>";
  renderTreasureScout();
 }
-async function savePrediction(){
+async function savePredictionUnlocked(){
  if(!lastCalculated||!horses.length){alert("先に勝率・期待値を計算してください。");return;}
  const race=document.getElementById("race").value.trim();
  const date=normalizeRaceDate(document.getElementById("raceDate").value);
@@ -1546,7 +1546,7 @@ function updateWinnerOptions(){
  winner.disabled=false;
  document.getElementById("saveResultButton").disabled=false;
 }
-async function saveResult(){
+async function saveResultUnlocked(){
  const id=document.getElementById("predictionSelect").value;
  const winner=document.getElementById("winnerSelect").value;
  const p=predictions.find(x=>x.id===id);
@@ -1575,7 +1575,7 @@ function showHistory(){
  const old=history.length?'<div class="small">以前の結果記録（予測との照合なし）</div>'+history.slice(0,10).map(x=>'<div class="status">'+escapeHTML(x.date||"")+'｜'+escapeHTML(x.race||"レース名なし")+'｜1着 '+escapeHTML(x.winner||"")+'</div>').join(""):"";
  box.innerHTML=recent+old;
 }
-async function clearHorses(){
+async function clearHorsesUnlocked(){
  if(!horses.length){document.getElementById("predictionStatus").textContent="出走馬一覧はすでに空です。";return;}
  if(confirm("現在の出走馬一覧から、登録した出馬表を削除します。保存済みの予測・過去走データ・レース共通情報は削除されません。よろしいですか？")){const previous=horses;horses=[];if(!await persistAndWait("jraHorsesV1",horses)){horses=previous;return;}lastCalculated=false;document.getElementById("savePredictionButton").disabled=true;showHorses();document.getElementById("predictionStatus").textContent="出走馬一覧をクリアしました。保存済みの予測・過去走データ・レース共通情報は残っています。";}
 }
@@ -1624,7 +1624,7 @@ document.getElementById("backupFile").addEventListener("change",async e=>{
   document.getElementById("restoreBackupButton").disabled=false;
  }catch(err){document.getElementById("backupStatus").textContent="ファイルを読み取れません。JSON形式のバックアップを選択してください。";}
 });
-async function restoreBackup(){
+async function restoreBackupUnlocked(){
  if(!pendingBackup||validateBackup(pendingBackup)){alert("有効なバックアップファイルを選択してください。");return;}
  if(!confirm("バックアップ内の記録を現在のデータに統合します。予測・過去走はID重複を除いて追加し、同じ馬のメモは現在端末の内容を優先します。続けますか？"))return;
  const incoming=pendingBackup.data;
@@ -1805,6 +1805,26 @@ updateCourseChangeStatus();
 
 showHorses();refreshPredictionSelect();showHistory();renderPastPerformanceList();
 });
+let storageMutationQueue=Promise.resolve();
+function runStorageMutation(task){
+ const operation=storageMutationQueue.then(task,task);
+ storageMutationQueue=operation.catch(()=>{});
+ return operation;
+}
+async function savePrediction(){return runStorageMutation(()=>savePredictionUnlocked());}
+async function saveResult(){return runStorageMutation(()=>saveResultUnlocked());}
+async function deletePastPerformance(id){return runStorageMutation(()=>deletePastPerformanceUnlocked(id));}
+async function deleteSelectedPastPerformances(){return runStorageMutation(()=>deleteSelectedPastPerformancesUnlocked());}
+async function deleteRaceRecord(raceKey){return runStorageMutation(()=>deleteRaceRecordUnlocked(raceKey));}
+async function deleteSelectedRaceRecords(){return runStorageMutation(()=>deleteSelectedRaceRecordsUnlocked());}
+async function savePastPerformanceEdit(){return runStorageMutation(()=>savePastPerformanceEditUnlocked());}
+async function importPastPerformanceBulk(){return runStorageMutation(()=>importPastPerformanceBulkUnlocked());}
+async function overwritePastPerformanceBulk(){return runStorageMutation(()=>overwritePastPerformanceBulkUnlocked());}
+async function registerEntryCard(){return runStorageMutation(()=>registerEntryCardUnlocked());}
+async function restoreBackup(){return runStorageMutation(()=>restoreBackupUnlocked());}
+async function deleteHorse(index){return runStorageMutation(()=>deleteHorseUnlocked(index));}
+async function clearHorses(){return runStorageMutation(()=>clearHorsesUnlocked());}
+
 </script>
 </body>
 </html>
