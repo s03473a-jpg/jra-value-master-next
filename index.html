@@ -319,7 +319,7 @@ function updateCourseChangeStatus(){
 // IndexedDBを主保存先にし、旧localStorageから初回移行する。
 const APP_STORAGE_KEYS=["jraHorsesV1","jraPredictionsV1","jraHistory","jraPastPerformancesV1","jraRaceRecordsV1","jraHorseMemosV1"];
 const appStorageCache=new Map();
-let appStorageDb=null,appStorageReady=false,appStorageWriteQueue=Promise.resolve(),appStorageWriteFailures=0;
+let appStorageDb=null,appStorageReady=false,appStorageWriteQueue=Promise.resolve();
 const appStorageChangedKeys=new Set();
 // 保存先のキャッシュを初期化してから、画面データを読み込む。
 horses=loadArray("jraHorsesV1");
@@ -431,7 +431,6 @@ function persist(key,value){
   catch(e){appStorageCache.set(key,previous);alert("端末内への保存に失敗しました。ブラウザの空き容量や設定を確認してください。");return false;}
  }
  appStorageWriteQueue=appStorageWriteQueue.then(()=>writeAppStorage(appStorageDb,key,value)).catch(e=>{
-  appStorageWriteFailures++;
   console.error("IndexedDB保存エラー:",key,e);
   if(appStorageCache.get(key)===value)appStorageCache.set(key,previous);
   alert("IndexedDBへの保存に失敗しました。操作を止め、JSONバックアップを確認してください。");
