@@ -610,15 +610,15 @@ function applyPastBulkTableEdits(){
 let parsedJraPrintRaceLapTimes=[];
 let parsedJraPrintRaceLast4F=null,parsedJraPrintRaceLast3F=null;
 function parseJraStandardResultTextToTsv(raw){
- const text=String(raw||"");
+ const text=String(raw||"").replace(/\*\*/g,"");
  if(!/レース結果/.test(text)||!/ハロンタイム/.test(text)||!/コース：/.test(text)||!/枠\d+\S*\s+\d{1,2}\s+/.test(text))return null;
  const clean=x=>String(x||"").replace(/\u00a0/g," ").replace(/[　]/g," ").replace(/\s+/g," ").trim();
  const lines=text.split(/\r?\n/).map(clean);
  const date=text.match(/(20\d{2})年\s*(\d{1,2})月\s*(\d{1,2})日/),course=text.match(/回(札幌|函館|福島|新潟|東京|中山|中京|京都|阪神|小倉)\d+日/),race=text.match(/(\d{1,2})レース/);
  const weather=(text.match(/天候\s*([^\s　]+)/)||[])[1]||"";
  const goingMatch=text.match(/(?:ダート|芝)\s*(良|稍重|重|不良)/),going=goingMatch?goingMatch[1]:"";
- const ci=text.match(/コース：\s*([\d,]+)メートル（(芝|ダート)(?:・(右|左|直線))?）/);
- const distance=ci?ci[1].replace(/,/g,""):"",surface=ci?ci[2]:"",direction=ci?ci[3]||"":"";
+ const ci=text.match(/コース：\s*([\d,]+)\s*メートル\s*（\s*(芝|ダート)(?:\s*・\s*([^）]+))?\s*）/);
+ const distance=ci?ci[1].replace(/,/g,""):"",surface=ci?ci[2]:"",direction=ci?ci[3].trim():"";
  const age=(text.match(/(?:^|\n)\s*(\d歳(?:以上|以下)?)/)||[])[1]||"";
  const klass=(text.match(/(?:\d歳)?\s*(新馬|未勝利|オープン|\d勝クラス)/)||[])[1]||"";
  const sex=/牝［指定］|牝[指定]/.test(text)?"牝馬限定":/牡［指定］|牡[指定]/.test(text)?"牡馬限定":"";
