@@ -702,10 +702,10 @@ function parseSingleJraPrintPageToTsv(raw,options={}){
    const afterAge=joined.slice(joined.indexOf(ageMatch[0])+ageMatch[0].length);
    let main,carried,jockeyAndTime,time,tail="";
    if(m[2]==="中止"){
-    main=afterAge.match(/^\\s*([\\d.]+)\\s+(.+?)\\s*$/);if(!main)continue;
+    main=afterAge.match(/^\s*([\d.]+)\s+(.+?)\s*$/);if(!main)continue;
     carried=main[1];jockeyAndTime=main[2];time="中止";
    }else{
-    main=afterAge.match(/^\\s*([\\d.]+)\\s+(.+?)\\s+(\\d{1,2}:\\d{2}\\.\\d)(?:\\s+(.*))?$/);if(!main)continue;
+    main=afterAge.match(/^\s*([\d.]+)\s+(.+?)\s+(\d{1,2}:\d{2}\.\d)(?:\s+(.*))?$/);if(!main)continue;
     carried=main[1];jockeyAndTime=main[2];time=main[3];tail=main[4]||"";
    }
    const jockey=jockeyAndTime.trim();
