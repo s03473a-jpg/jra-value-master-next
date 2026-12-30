@@ -182,6 +182,7 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 
 
 <div id="results">馬を登録してください。</div>
+<button type="button" class="secondary" onclick="clearHorses()">登録した出馬表をクリア</button>
 <div id="treasureScout" class="status"><b>【お宝馬スカウター】</b><div>出走馬を登録すると、保存済み過去走から今回条件の注目候補を確認できます。</div></div>
 <button onclick="calculate()">勝率・期待値を計算</button>
 <button id="savePredictionButton" onclick="savePrediction()" disabled>この予測を保存</button>
@@ -1478,7 +1479,8 @@ function showHistory(){
  box.innerHTML=recent+old;
 }
 function clearHorses(){
- if(confirm("登録した出走馬を消しますか？")){horses=[];if(!persist("jraHorsesV1",horses))return;lastCalculated=false;document.getElementById("savePredictionButton").disabled=true;showHorses();document.getElementById("predictionStatus").textContent="出走馬をクリアしました。";}
+ if(!horses.length){document.getElementById("predictionStatus").textContent="出走馬一覧はすでに空です。";return;}
+ if(confirm("現在の出走馬一覧から、登録した出馬表を削除します。保存済みの予測・過去走データ・レース共通情報は削除されません。よろしいですか？")){const previous=horses;horses=[];if(!persist("jraHorsesV1",horses)){horses=previous;return;}lastCalculated=false;document.getElementById("savePredictionButton").disabled=true;showHorses();document.getElementById("predictionStatus").textContent="出走馬一覧をクリアしました。保存済みの予測・過去走データ・レース共通情報は残っています。";}
 }
 
 let pendingBackup=null;
