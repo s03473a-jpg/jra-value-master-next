@@ -296,3 +296,19 @@ test("bulk overwrite restores existing records and keeps both storage keys uncha
   assert.equal(JSON.stringify(await read(h.db, "jraRaceRecordsV1")), JSON.stringify(oldRaces));
   assert.equal(h.alerts.length, 1);
 });
+
+
+test("bulk import commits both datasets together and only then clears the staged input", async () => {
+  const h = await makeHarness();
+  setupBulkImportState(h);
+  const oldPast = h.context.pastPerformances;
+  const oldRaces = h.context.raceRecords;
+  await putInitial(h.db, "jraPastPerformancesV1", oldPast);
+  await putInitial(h.db, "jraRaceRecordsV1", oldRaces);
+  await h.context.importPastPerformanceBulk();
+  assert.equal(h.context.pastPerformances.length, 2);
+  assert.equal(h.context.raceRecords.length, 2);
+  assert.equal(JSON.stringify(await read(h.db, "jraPastPerformancesV1")), JSON.stringify(h.context.pastPerformances));
+  assert.equal(JSON.stringify(await read(h.db, "jraRaceRecordsV1")), JSON.stringify(h.context.raceRecords));
+  assert.equal(h.context.pastPerformanceBulkRows.length, 1, "the staged parser data is not part of the saved-data reset stub");
+});
