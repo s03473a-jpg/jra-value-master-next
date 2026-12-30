@@ -1315,9 +1315,11 @@ function entryCardRows(){
  const directionMatch=raw.match(/メートル（(?:芝|ダート)・(右|左|直線)/);
  return {entries,raceMeta:{date:dateMatch?dateMatch[1]+"/"+String(dateMatch[2]).padStart(2,"0")+"/"+String(dateMatch[3]).padStart(2,"0"):null,course:venueMatch?venueMatch[1]:null,race:raceMatch,distance:distanceMatch?Number(distanceMatch[1].replace(/,/g,"")):null,surface:distanceMatch?distanceMatch[2]:null,startTime:startMatch?startMatch[1].padStart(2,"0")+":"+startMatch[2]:null,meeting:meetingMatch?meetingMatch[1]:null,ageCondition:ageMatch?ageMatch[1]:null,raceClass:classMatch?classMatch[1]:null,sexCondition:sexMatch?sexMatch[1].replace(/\s+/g,""):null,weightCondition:weightMatch?weightMatch[1]:null,direction:directionMatch?directionMatch[1]:null}};
 }
-function registerEntryCard(){
- const result=entryCardRows();if(result.error){alert(result.error);return;}
- if(!confirm("読み取った"+result.entries.length+"頭で、現在の出走馬一覧を置き換えます。よろしいですか？"))return;
+async function registerEntryCard(){
+ const button=document.getElementById("registerEntryCardButton");if(button)button.disabled=true;
+ try{if(typeof storageInitializationPromise!=="undefined")await storageInitializationPromise;await appStorageWriteQueue;}catch(e){if(button)button.disabled=false;alert("端末内データの読み込みが完了していません。再読み込みしてからもう一度お試しください。");return;}
+ const result=entryCardRows();if(result.error){if(button)button.disabled=false;alert(result.error);return;}
+ if(!confirm("読み取った"+result.entries.length+"頭で、現在の出走馬一覧を置き換えます。よろしいですか？")){if(button)button.disabled=false;return;}
  const meta=result.raceMeta||{};
  applyEntryCardRaceMeta(meta);
  const next=result.entries.map(h=>{
@@ -1332,13 +1334,16 @@ function registerEntryCard(){
  const existingRaceIndex=raceRecords.findIndex(r=>r.raceKey===raceKey);
  if(meta.date&&meta.course&&distance&&meta.surface){if(existingRaceIndex>=0)raceRecords[existingRaceIndex]={...raceRecords[existingRaceIndex],...raceRecord,id:raceRecords[existingRaceIndex].id};else raceRecords=[raceRecord,...raceRecords];}
  horses=next;
- if(!persist("jraHorsesV1",horses)){horses=previous;raceRecords=previousRaces;return;}
- if(meta.date&&meta.course&&distance&&meta.surface&&!persist("jraRaceRecordsV1",raceRecords)){horses=previous;raceRecords=previousRaces;persist("jraHorsesV1",previous);return;}
+ if(!persist("jraHorsesV1",horses)){horses=previous;raceRecords=previousRaces;if(button)button.disabled=false;return;}
+ if(meta.date&&meta.course&&distance&&meta.surface&&!persist("jraRaceRecordsV1",raceRecords)){horses=previous;raceRecords=previousRaces;persist("jraHorsesV1",previous);if(button)button.disabled=false;return;}
+ await appStorageWriteQueue;
+ if(appStorageCache.get("jraHorsesV1")!==horses||(meta.date&&meta.course&&distance&&meta.surface&&appStorageCache.get("jraRaceRecordsV1")!==raceRecords)){if(button)button.disabled=false;alert("登録データの保存確認ができませんでした。画面を再読み込みする前にJSONバックアップの状態を確認してください。");return;}
  lastCalculated=false;
  document.getElementById("savePredictionButton").disabled=true;
  document.getElementById("predictionStatus").textContent="出走馬を出馬表から登録しました。勝率を計算してください。";
  showHorses();
- document.getElementById("entryCardStatus").textContent="レース情報と出走馬"+next.length+"頭を一括登録しました。過去走データと照合済みです。";
+ document.getElementById("entryCardStatus").textContent="登録・端末内保存を確認しました。出走馬"+next.length+"頭／レース情報1件。下の出走馬一覧とお宝馬スカウターを確認してください。";
+ if(button)button.disabled=false;
 }
 function deleteHorse(index){
  const h=horses[index];if(!h)return;
@@ -1629,7 +1634,7 @@ storageNotice.id="storageInitNotice";
 storageNotice.className="status";
 storageNotice.textContent="端末内データを確認しています…";
 document.querySelector("header").appendChild(storageNotice);
-initializeStorage().then(()=>{
+const storageInitializationPromise=initializeStorage().then(()=>{
  if(!appStorageChangedKeys.has("jraHorsesV1"))horses=loadArray("jraHorsesV1");
  if(!appStorageChangedKeys.has("jraPredictionsV1"))predictions=loadArray("jraPredictionsV1");
  if(!appStorageChangedKeys.has("jraHistory"))history=loadArray("jraHistory");
