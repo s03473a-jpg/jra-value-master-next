@@ -678,7 +678,7 @@ function parseSingleJraPrintPageToTsv(raw,options={}){
   const weather=(text.match(/天候\s*([^\s]+)/)||[])[1]||"";
   const going=(text.match(/ダート\s*(良|稍重|重|不良)|芝\s*(良|稍重|重|不良)/)||[]);
   const goingValue=going[1]||going[2]||"";
-  const courseInfo=(text.match(/コース：\s*([\d,]+)メートル（(芝|ダート)(?:・(右|左|直線))?）/)||[]);
+  const courseInfo=(text.match(/コース：\s*([\d,]+)メートル（(芝|ダート)(?:・(右|左|直線))?(?:\s*(?:外|内))?）/)||[]);
   const distance=courseInfo[1]?courseInfo[1].replace(/,/g,""):"",surface=/障害/.test(text.slice(0,text.indexOf("コース：")))? "障害":(courseInfo[2]||""),direction=courseInfo[3]||"";
   const age=(text.match(/(?:^|\n)(\d歳(?:以上|以下)?)/)||[])[1]||"";
   const klass=(text.match(/(\d歳)?\s*(新馬|未勝利|オープン|\d勝クラス)/)||[])[2]||"";
@@ -807,31 +807,13 @@ function previewPastPerformance12Bulk(){
  const input=document.getElementById("pastBulk12Text"),status=document.getElementById("pastBulk12Status");
  const source=String(input?.value||"").trim();
  if(!source){status.textContent="JRA公式の結果テキストを貼り付けてください。";return;}
- const markers=[],re=/^[ \t]*(?:第\s*)?(\d{1,2})\s*レース[ \t]*$/gm;let m;
- while((m=re.exec(source))!==null){const n=Number(m[1]);if(n>=1&&n<=72)markers.push({index:m.index,number:n});}
- const unique=markers.filter((x,i)=>!i||x.index-markers[i-1].index>20);
- if(unique.length<2){
-  status.textContent="レース見出しが複数見つかりません。1R取り込み欄は変更していません。JRA公式結果ページからレース見出しを含めてコピーしてください。";
-  return;
- }
- const prefix=source.slice(0,unique[0].index),sections=unique.map((x,i)=>prefix+"\n"+source.slice(x.index,unique[i+1]?.index??source.length));
- let header=null;const allRows=[];let parsedCount=0,failed=[];
- for(let i=0;i<sections.length;i++){
-  parsedJraPrintRaceLapTimes=[];parsedJraPrintRaceLast4F=null;parsedJraPrintRaceLast3F=null;
-  const parsed=parseSingleJraPrintPageToTsv(sections[i],{allowTrailingText:true});
-  if(!parsed){failed.push(unique[i].number);continue;}
-  const rows=parsed.split(/\r?\n/);
-  if(rows.length<2){failed.push(unique[i].number);continue;}
-  if(!header)header=rows[0];
-  const parsedRows=rows.slice(1).filter(x=>x.trim());
-  if(!parsedRows.length){failed.push(unique[i].number);continue;}
-  allRows.push(...parsedRows);parsedCount++;
- }
- parsedJraPrintRaceLapTimes=[];parsedJraPrintRaceLast4F=null;parsedJraPrintRaceLast3F=null;
- if(!parsedCount){status.textContent="解析できるレースがありませんでした。元の1R取り込み欄は変更していません。";return;}
- document.getElementById("pastBulkText").value=[header,...allRows].join("\n");
+ const target=document.getElementById("pastBulkText");
+ if(!target){status.textContent="共通プレビュー欄を確認できません。入力内容は変更していません。";return;}
+ // 日付・開催情報を含む元テキストを保持し、共通パーサー側でレース単位に分割する。
+ // 先頭レースのメタ情報を後続レースへ流用しない。
+ target.value=source;
  previewPastPerformanceBulk();
- status.textContent="見出し "+unique.length+"件を検出、"+parsedCount+"レースを解析しました。"+(failed.length?" 未解析："+failed.join("R、")+"R。":"")+"下の共通プレビューで頭数・内容を確認してください。";
+ status.textContent="貼り付け内容を共通プレビューで解析しました。下のプレビューでレースごとの頭数・内容を確認してください。";
  document.getElementById("pastBulkPreview")?.scrollIntoView?.({behavior:"smooth",block:"nearest"});
 }
 function previewPastPerformanceBulk(){
