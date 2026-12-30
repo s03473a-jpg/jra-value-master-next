@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["writeAppStorage", "persistAndWait", "persistBatch", "deleteHorse"]);
+const required = new Set(["writeAppStorage", "persistAndWait", "persistBatch", "deleteHorse", "restoreBackup"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -56,7 +56,7 @@ async function makeHarness() {
     editingHorseIndex: null,
     lastCalculated: true,
     cancelHorseEdit() {},
-    showHorses() {},
+    showHorses() {},\n    renderPastPerformanceList() {},\n    refreshPredictionSelect() {},\n    showHistory() {},\n    validateBackup() { return ""; },
     Promise, Map, Set, Error
   });
   vm.runInContext([...declarations.values()].join("\n"), context);
@@ -181,4 +181,62 @@ test("overlapping failed writes do not restore a stale intermediate cache value"
   assert.deepEqual(results, [false, false]);
   assert.deepEqual(await read(h.db, "horses"), ["original"]);
   assert.deepEqual(h.cache.get("horses"), ["original"]);
+});
+
+
+function setupRestoreState(context) {
+  context.horses = [{ name: "Existing Horse" }];
+  context.predictions = [{ id: "existing-prediction", horses: [] }];
+  context.history = [{ date: "existing-history" }];
+  context.pastPerformances = [{ id: "existing-past", horseName: "Existing Horse" }];
+  context.raceRecords = [{ raceKey: "existing-race", lapTimes: [] }];
+  context.commonMemos = { "Existing Horse": "keep" };
+  context.pendingBackup = { data: {
+    horses: [{ name: "Backup Horse" }],
+    predictions: [{ id: "backup-prediction", horses: [] }],
+    history: [{ date: "backup-history" }],
+    pastPerformances: [{ id: "backup-past", horseName: "Backup Horse" }],
+    raceRecords: [{ raceKey: "backup-race", lapTimes: [12.3] }],
+    commonMemos: { "Backup Horse": "from backup" }
+  }};
+}
+
+test("restoreBackup keeps every in-memory dataset unchanged when its atomic write aborts", async () => {
+  const h = await makeHarness();
+  setupRestoreState(h.context);
+  const before = {
+    horses: h.context.horses,
+    predictions: h.context.predictions,
+    history: h.context.history,
+    pastPerformances: h.context.pastPerformances,
+    raceRecords: h.context.raceRecords,
+    commonMemos: h.context.commonMemos
+  };
+  forceNextWriteAbort(h.db);
+  await h.context.restoreBackup();
+  for (const key of Object.keys(before)) assert.equal(h.context[key], before[key], key + " reference should remain unchanged");
+  assert.ok(h.context.pendingBackup, "failed restore should keep the selected backup available");
+  assert.equal(h.alerts.length, 1);
+});
+
+test("restoreBackup commits all six datasets before replacing in-memory state", async () => {
+  const h = await makeHarness();
+  setupRestoreState(h.context);
+  await h.context.restoreBackup();
+  assert.deepEqual(h.context.horses.map(x => x.name), ["Existing Horse", "Backup Horse"]);
+  assert.deepEqual(h.context.predictions.map(x => x.id), ["existing-prediction", "backup-prediction"]);
+  assert.deepEqual(h.context.history.map(x => x.date), ["existing-history", "backup-history"]);
+  assert.deepEqual(h.context.pastPerformances.map(x => x.id), ["existing-past", "backup-past"]);
+  assert.deepEqual(h.context.raceRecords.map(x => x.raceKey), ["existing-race", "backup-race"]);
+  assert.equal(h.context.commonMemos["Existing Horse"], "keep");
+  assert.equal(h.context.commonMemos["Backup Horse"], "from backup");
+  assert.equal(h.context.pendingBackup, null);
+  for (const [key, expected] of [
+    ["jraHorsesV1", h.context.horses],
+    ["jraPredictionsV1", h.context.predictions],
+    ["jraHistory", h.context.history],
+    ["jraPastPerformancesV1", h.context.pastPerformances],
+    ["jraRaceRecordsV1", h.context.raceRecords],
+    ["jraHorseMemosV1", h.context.commonMemos]
+  ]) assert.deepEqual(await read(h.db, key), expected, key);
 });
