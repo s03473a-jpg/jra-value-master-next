@@ -1045,35 +1045,59 @@ function nextRankingClass(label){
  if(/未勝利$/.test(label))return label.replace(/未勝利$/,"1勝クラス");
  if(label==="1勝クラス")return "2勝クラス";if(label==="2勝クラス")return "3勝クラス";if(label==="3勝クラス")return "オープン";return label;
 }
+let classAbilityRankingMode="class";
+function setClassAbilityRankingMode(mode){
+ classAbilityRankingMode=mode==="overall"?"overall":"class";
+ renderClassAbilityRanking();
+}
 function renderClassAbilityRanking(){
  const host=document.getElementById("classAbilityRanking");if(!host)return;
- if(!pastPerformances.length){host.innerHTML="過去走を登録すると、クラス別ランキングが自動で作成されます。";return;}
- const byHorse=new Map(),groups=new Map();
- pastPerformances.forEach(p=>{
-  if(!p.horseName)return;
-  const race=rankingRaceForPerformance(p),klass=normalizeRankingClass(race?.raceClass,race?.ageCondition);
-  if(!byHorse.has(p.horseName))byHorse.set(p.horseName,[]);byHorse.get(p.horseName).push({p,klass});
-  if(!klass)return;
-  const key=klass+"｜"+(p.surface||"馬場未判定")+"｜"+(p.distance||"距離未判定")+"m";
-  if(!groups.has(key))groups.set(key,new Map());
-  const score=Number(p.finishPosition)>0&&Number(p.fieldSize)>1?Number(p.finishPosition)/Number(p.fieldSize):null;
-  const item={p,score,last3F:p.last3F!==null&&p.last3F!==""&&Number.isFinite(Number(p.last3F))?Number(p.last3F):null,time:parseRankingTime(p.raceTime)};
-  const old=groups.get(key).get(p.horseName);
-  const better=!old||(item.time!==null&&(old.time===null||item.time<old.time))||(item.time===old.time&&item.score!==null&&(old.score===null||item.score<old.score))||(item.time===old.time&&item.score===old.score&&item.last3F!==null&&(old.last3F===null||item.last3F<old.last3F))||(item.time===null&&old.time===null&&item.score!==null&&(old.score===null||item.score<old.score));
-  if(better)groups.get(key).set(p.horseName,item);
+ const previous={
+  from:host.querySelector("#rankingDateFrom")?.value||"",
+  to:host.querySelector("#rankingDateTo")?.value||"",
+  klass:host.querySelector("#rankingClassFilter")?.value||"all"
+ };
+ if(!pastPerformances.length){host.innerHTML="JRA公式の過去走を登録すると、ランキングを表示します。";return;}
+ const horsesByName=new Map(),classSet=new Set();
+ pastPerformances.filter(p=>p.horseName&&isJraOfficialSourceName(p.source?.name)).forEach(p=>{
+  if(!horsesByName.has(p.horseName))horsesByName.set(p.horseName,getCanonicalHorsePastRows(p.horseName).rows);
  });
- const current=[];byHorse.forEach((rows,name)=>{rows.sort((a,b)=>(b.p.raceDate||"").localeCompare(a.p.raceDate||""));const latest=rows[0],won=Number(latest.p.finishPosition)===1,base=latest.klass||"クラス未判定";current.push({name,latest:latest.p,current:latest.klass&&won?nextRankingClass(latest.klass):base,won:!!latest.klass&&won});});
- current.sort((a,b)=>(b.latest.raceDate||"").localeCompare(a.latest.raceDate||""));
- const currentHtml=current.map(x=>"<div class='small'>"+escapeHTML(x.name)+"：<b>"+escapeHTML(x.current)+"</b>"+(x.won?"（直近の勝利から昇級見込み）":"")+"｜"+escapeHTML(x.latest.raceDate||"")+"</div>").join("");
- const rankingHtml=Array.from(groups.entries()).sort((a,b)=>a[0].localeCompare(b[0],"ja")).map(([label,map])=>{
-  const arr=Array.from(map.values()).sort((a,b)=>{
-   if(a.time!==null||b.time!==null){if(a.time===null)return 1;if(b.time===null)return -1;if(a.time!==b.time)return a.time-b.time;}
-   if(a.score!==null||b.score!==null){if(a.score===null)return 1;if(b.score===null)return -1;if(a.score!==b.score)return a.score-b.score;}
-   if(a.last3F!==null||b.last3F!==null){if(a.last3F===null)return 1;if(b.last3F===null)return -1;return a.last3F-b.last3F;}return 0;
+ const allRows=[];
+ horsesByName.forEach((rows,name)=>{
+  rows.forEach(p=>{
+   const race=rankingRaceForPerformance(p);
+   const klass=normalizeRankingClass(race?.raceClass,race?.ageCondition)||"クラス未判定";
+   classSet.add(klass);
+   allRows.push({name,p,klass,score:(Number(p.fieldSize)-Number(p.finishPosition))/(Number(p.fieldSize)-1)});
   });
-  return "<div class='status'><b>"+escapeHTML(label)+"</b><div class='small'>同じ芝/ダート・距離内で持ちタイムが速い順。タイム不明時は着順率、上がり3Fを参考にします。</div>"+arr.slice(0,20).map((x,i)=>"<div style='padding:6px 0;border-top:1px solid #344456'><b>"+(i+1)+"位 "+escapeHTML(x.p.horseName)+"</b>｜"+escapeHTML(x.p.raceDate||"")+"｜"+(x.p.finishPosition&&x.p.fieldSize?escapeHTML(x.p.finishPosition+"/"+x.p.fieldSize)+"着":"着順不明")+"｜タイム "+escapeHTML(x.p.raceTime||"未記録")+"｜上がり3F "+escapeHTML(x.p.last3F??"未記録")+"</div>").join("")+"</div>";
- }).join("");
- host.innerHTML="<div class='status'><b>現在クラス（直近の登録レースから判定）</b><div class='small'>直近レースで勝利した場合、未勝利→1勝、1勝→2勝、2勝→3勝、3勝→オープンを昇級見込みとして表示します。次走の条件で確認できるまでは見込み扱いです。</div>"+(currentHtml||"クラス判定できる馬はいません。")+"</div>"+(rankingHtml||"クラス情報が取得できる過去走がありません。");
+ });
+ const classes=Array.from(classSet).sort((a,b)=>a.localeCompare(b,"ja"));
+ const from=previous.from,to=previous.to,selectedClass=previous.klass;
+ const classOptions='<option value="all">すべてのクラス</option>'+classes.map(c=>'<option value="'+escapeHTML(c)+'"'+(selectedClass===c?' selected':'')+'>'+escapeHTML(c)+'</option>').join("");
+ const dateFilter=rows=>rows.filter(x=>(!from||String(x.p.raceDate||"")>=from)&&(!to||String(x.p.raceDate||"")<=to));
+ const classFilter=rows=>selectedClass==="all"?rows:rows.filter(x=>x.klass===selectedClass);
+ let filtered=dateFilter(allRows);
+ if(classAbilityRankingMode==="class"&&selectedClass==="all"&&classes.length){
+  const first=classes[0];filtered=filtered.filter(x=>x.klass===first);
+ }
+ filtered=classFilter(filtered);
+ const byHorse=new Map();
+ filtered.forEach(x=>{if(!byHorse.has(x.name))byHorse.set(x.name,[]);byHorse.get(x.name).push(x);});
+ const ranked=Array.from(byHorse.entries()).map(([name,rows])=>{
+  const scores=rows.map(x=>x.score).filter(Number.isFinite);
+  const avg=scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:null;
+  const wins=rows.filter(x=>Number(x.p.finishPosition)===1).length;
+  const top3=rows.filter(x=>Number(x.p.finishPosition)<=3).length;
+  rows.sort((a,b)=>String(b.p.raceDate||"").localeCompare(String(a.p.raceDate||"")));
+  return {name,rows,avg,wins,top3,latest:rows[0]};
+ }).filter(x=>x.avg!==null).sort((a,b)=>b.avg-a.avg||b.rows.length-a.rows.length||a.name.localeCompare(b.name,"ja"));
+ const modeLabel=classAbilityRankingMode==="class"?"クラス内ランキング":"全体実力ランキング";
+ const selectedLabel=selectedClass==="all"?(classAbilityRankingMode==="class"?(classes[0]||"クラス未判定"):"全クラス"):selectedClass;
+ const table=ranked.length?'<div style="overflow-x:auto"><table><thead><tr><th>順位</th><th>馬名</th><th>参考評価</th><th>対象走</th><th>1着</th><th>3着以内</th><th>直近日付・クラス</th></tr></thead><tbody>'+ranked.map((x,i)=>'<tr><td><b>'+(i+1)+'</b></td><td style="text-align:left">'+escapeHTML(x.name)+'</td><td><b>'+x.avg.toFixed(1)+'</b></td><td>'+x.rows.length+'走</td><td>'+x.wins+'</td><td>'+x.top3+'</td><td>'+escapeHTML(x.latest.p.raceDate||"不明")+'<br>'+escapeHTML(x.latest.klass)+'</td></tr>').join("")+'</tbody></table></div>':"条件に合う確定済みJRA公式過去走がありません。";
+ host.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button type="button" class="'+(classAbilityRankingMode==="class"?"":"secondary")+'" onclick="setClassAbilityRankingMode(\'class\')">クラス内ランキング</button><button type="button" class="'+(classAbilityRankingMode==="overall"?"":"secondary")+'" onclick="setClassAbilityRankingMode(\'overall\')">全体実力ランキング</button></div><div class="status"><b>'+modeLabel+'</b><div class="small">対象：JRA公式の確定済み過去走のみ。参考評価は各走の「（出走頭数−着順）÷（出走頭数−1）×100」の平均です。</div><label class="small" for="rankingDateFrom">期間（開始日）</label><input id="rankingDateFrom" type="date" value="'+escapeHTML(from)+'"><label class="small" for="rankingDateTo">期間（終了日）</label><input id="rankingDateTo" type="date" value="'+escapeHTML(to)+'"><label class="small" for="rankingClassFilter">クラス</label><select id="rankingClassFilter">'+classOptions+'</select><div class="small">クラス内ランキングは選択クラス内で比較します。全体実力ランキングは選択クラスを含む全クラス横断で比較します。期間・クラスを変更すると自動更新します。</div></div><div class="status"><b>'+escapeHTML(selectedLabel)+'｜'+modeLabel+'</b><div class="small">対象馬 '+ranked.length+'頭／採用過去走 '+filtered.length+'走</div>'+table+'</div><div class="small">注意：この数値は着順を出走頭数で補正した実績ベースの参考指標です。クラス間の相手関係、斤量、馬場差、展開、距離差を補正した絶対的な能力値ではありません。データ不足・入力要確認・JRA記録内の不一致がある記録は集計対象外です。勝率・期待値の計算には使用しません。</div>';
+ const refresh=()=>renderClassAbilityRanking();
+ ["rankingDateFrom","rankingDateTo","rankingClassFilter"].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener("change",refresh);});
+ if(classAbilityRankingMode==="class"&&selectedClass==="all"&&classes.length){const sel=document.getElementById("rankingClassFilter");if(sel)sel.value=classes[0];}
 }
 function toggleClassAbilityRanking(){const panel=document.getElementById("classAbilityRankingPanel");if(!panel)return;panel.style.display=panel.style.display==="none"?"block":"none";renderClassAbilityRanking();}
 function renderPastPerformanceList(){
