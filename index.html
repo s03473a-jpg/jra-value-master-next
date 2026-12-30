@@ -647,10 +647,10 @@ function parseJraStandardResultTextToTsv(raw){
   const am=afterName.match(/^(.*?)\s+(牡|牝|セ|せん)\s*(\d+)\s+([\d.]+)\s+(.+?)\s+(\d{1,2}:\d{2}\.\d)(?:\s+(.*))?$/);
   if(!am)continue;
   const name=stripJraHorseMark(clean(am[1])),sexAge=am[2]+am[3],carried=am[4],jockey=clean(am[5]),time=am[6];
-  const bodyMatch=joined.match(/(\d{3,4})\s*\(([+\-＋－−]?\d+)\)/);
+  const bodyMatch=joined.match(/(\d{3,4})\s*\(([+\-＋－−]?\d+|初出走)\)/);
   let last3="",body="",change="",trainer="",pop="",corner="",margin="";
   if(bodyMatch){
-   body=bodyMatch[1];change=bodyMatch[2];
+   body=bodyMatch[1];change=bodyMatch[2]==="初出走"?"":bodyMatch[2];
    const beforeBody=joined.slice(joined.indexOf(time)+time.length,bodyMatch.index).trim();
    const decimals=[...beforeBody.matchAll(/(?:^|\s)(\d{1,2}\.\d)(?=\s|$)/g)];
    if(decimals.length){const dm=decimals[decimals.length-1];last3=dm[1];const beforeLast=beforeBody.slice(0,dm.index).trim();const nums=beforeLast.match(/(?:^|\s)(\d{1,2}(?:\s+\d{1,2}){1,3})$/);if(nums){corner=nums[1].trim().replace(/\s+/g,"-");margin=beforeLast.slice(0,nums.index).trim();}else margin=beforeLast;}else margin=beforeBody;
