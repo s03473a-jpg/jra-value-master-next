@@ -1580,17 +1580,18 @@ async function clearHorsesUnlocked(){
 
 let pendingBackup=null;
 async function exportBackup(){
- await storageInitializationPromise;
- if(appStorageInitializationFailed)return;
- await appStorageWriteQueue;
- const payload={app:"JRA VALUE MASTER",version:1,exportedAt:new Date().toISOString(),data:{
-  horses,predictions,history,pastPerformances,raceRecords,commonMemos
- }};
- const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});
- const url=URL.createObjectURL(blob);
- const a=document.createElement("a");a.href=url;a.download="jra_value_master_backup.json";a.click();
- setTimeout(()=>URL.revokeObjectURL(url),1000);
- document.getElementById("backupStatus").textContent="JSONバックアップを作成しました。ファイルを安全な場所にも保管してください。";
+ await runReadyStorageMutation(async()=>{
+  // 先に受け付けた登録・編集・復元をすべて完了させてから一貫した状態を出力する。
+  await appStorageWriteQueue;
+  const payload={app:"JRA VALUE MASTER",version:1,exportedAt:new Date().toISOString(),data:{
+   horses,predictions,history,pastPerformances,raceRecords,commonMemos
+  }};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");a.href=url;a.download="jra_value_master_backup.json";a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  document.getElementById("backupStatus").textContent="JSONバックアップを作成しました。ファイルを安全な場所にも保管してください。";
+ });
 }
 function validateBackup(data){
  if(!data||data.app!=="JRA VALUE MASTER"||data.version!==1||!data.data||typeof data.data!=="object")return "このアプリの対応バックアップ形式ではありません。";
