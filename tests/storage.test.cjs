@@ -461,6 +461,25 @@ test("rapid duplicate result-save clicks enqueue only one result mutation", asyn
 });
 
 
+test("startup does not write localStorage-derived past-performance data before IndexedDB loads", async () => {
+  const storageSetup = html.slice(html.indexOf("const APP_STORAGE_KEYS"), html.indexOf("function openAppStorageDb"));
+  assert.doesNotMatch(storageSetup, /persist\(["']jraPastPerformancesV1["']/);
+  assert.doesNotMatch(storageSetup, /pastPerformances\s*=\s*pastPerformances\.map/);
+
+  const h = await makeHarness();
+  const indexedDbRows = [{ id: "newer-db-row", horseName: "DB Horse" }];
+  const staleLocalRows = [{ id: "older-local-row", horseName: "Old Local Horse" }];
+  await putInitial(h.db, "jraPastPerformancesV1", indexedDbRows);
+  await putInitial(h.db, "__jraStorageMigrationV2", true);
+  h.context.localStorage.setItem("jraPastPerformancesV1", JSON.stringify(staleLocalRows));
+  h.context.appStorageReady = false;
+
+  await h.context.initializeStorage();
+
+  assert.deepEqual(JSON.parse(JSON.stringify(h.cache.get("jraPastPerformancesV1"))), indexedDbRows);
+  assert.deepEqual(await read(h.db, "jraPastPerformancesV1"), indexedDbRows);
+});
+
 test("initial migration rescues legacy data once, but never resurrects it after an intentional empty save", async () => {
   const h = await makeHarness();
   h.context.appStorageReady = false;
