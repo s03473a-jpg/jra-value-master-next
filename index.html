@@ -412,13 +412,21 @@ async function initializeStorage(){
  console.info("JRA VALUE MASTER: IndexedDB ready; migrated:",migrated);
 }
 function loadArray(key){
- let value=appStorageCache.has(key)?appStorageCache.get(key):null;
- if(value===null){try{value=JSON.parse(localStorage.getItem(key)||"[]");}catch(e){value=[];}}
+ if(appStorageCache.has(key)){
+  const value=appStorageCache.get(key);
+  return Array.isArray(value)?value:[];
+ }
+ let value=[];
+ try{value=JSON.parse(localStorage.getItem(key)||"[]");}catch(e){}
  return Array.isArray(value)?value:[];
 }
 function loadObject(key){
- let value=appStorageCache.has(key)?appStorageCache.get(key):null;
- if(value===null){try{value=JSON.parse(localStorage.getItem(key)||"{}");}catch(e){value={};}}
+ if(appStorageCache.has(key)){
+  const value=appStorageCache.get(key);
+  return value&&typeof value==="object"&&!Array.isArray(value)?value:{};
+ }
+ let value={};
+ try{value=JSON.parse(localStorage.getItem(key)||"{}");}catch(e){}
  return value&&typeof value==="object"&&!Array.isArray(value)?value:{};
 }
 function persist(key,value){
