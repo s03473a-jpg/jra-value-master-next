@@ -395,7 +395,8 @@ async function initializeStorage(){
    continue;
   }
   const fallback=key==="jraHorseMemosV1"?{}:[];
-  let value=legacy===null?fallback:legacy;
+  // 移行完了後にIndexedDBのキーが欠落していても、古いlocalStorageから復活させない。
+  let value=(!allowLegacyRescue||legacy===null)?fallback:legacy;
   if(key==="jraPastPerformancesV1"){
    const normalized=normalizeStoredJraOfficialPastRows(value);
    value=normalized.value;
