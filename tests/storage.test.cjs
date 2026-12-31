@@ -561,7 +561,7 @@ test("failed past-performance edit restores the original list and keeps the edit
   const panel = {
     dataset: { recordId: "past-edit" },
     querySelectorAll() {
-      return [{ dataset: { field: "horseName" }, value: "Horse A Updated", }],
+      return [{ dataset: { field: "horseName" }, value: "Horse A Updated" }];
     },
     style: {}
   };
