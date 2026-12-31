@@ -618,3 +618,18 @@ test("completed migration does not resurrect stale localStorage when an IndexedD
   assert.deepEqual(JSON.parse(JSON.stringify(h.context.appStorageCache.get("jraHorsesV1"))), []);
   assert.deepEqual(await read(h.db, "jraHorsesV1"), []);
 });
+
+
+test("initialized array cache does not fall back to stale localStorage when its value is null", async () => {
+  const h = await makeHarness();
+  h.cache.set("jraHorsesV1", null);
+  h.context.localStorage.setItem("jraHorsesV1", JSON.stringify([{ name: "Stale Horse" }]));
+  assert.deepEqual(JSON.parse(JSON.stringify(h.context.loadArray("jraHorsesV1"))), []);
+});
+
+test("initialized object cache does not fall back to stale localStorage when its value is null", async () => {
+  const h = await makeHarness();
+  h.cache.set("jraHorseMemosV1", null);
+  h.context.localStorage.setItem("jraHorseMemosV1", JSON.stringify({ "Stale Horse": "old memo" }));
+  assert.deepEqual(JSON.parse(JSON.stringify(h.context.loadObject("jraHorseMemosV1"))), {});
+});
