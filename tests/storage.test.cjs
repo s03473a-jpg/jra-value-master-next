@@ -552,3 +552,55 @@ test("ready mutations are blocked after IndexedDB initialization fails", async (
   await h.context.runReadyStorageMutation(() => { ran = true; });
   assert.equal(ran, false);
 });
+
+test("failed past-performance edit restores the original list and keeps the edit panel open", async () => {
+  const h = await makeHarness();
+  const original = [{ id: "past-edit", horseName: "Horse A", raceDate: "2025-01-01", course: "東京", surface: "芝", distance: 1600 }];
+  h.context.pastPerformances = original;
+  h.context.validatePastPerformanceRecord = record => record;
+  const panel = {
+    dataset: { recordId: "past-edit" },
+    querySelectorAll() {
+      return [{ dataset: { field: "horseName" }, value: "Horse A Updated", }],
+    },
+    style: {}
+  };
+  h.context.document.elements = { pastPerformanceEditPanel: panel };
+  forceNextWriteAbort(h.db);
+  await h.context.savePastPerformanceEdit();
+  assert.deepEqual(h.context.pastPerformances.map(x => x.horseName), ["Horse A"]);
+  assert.equal(panel.dataset.recordId, "past-edit", "failed save should leave the edit session available");
+  assert.equal(h.alerts.length, 1);
+});
+
+test("failed selected past-performance deletion restores every selected record", async () => {
+  const h = await makeHarness();
+  h.context.pastPerformances = [
+    { id: "past-1", horseName: "Horse A" },
+    { id: "past-2", horseName: "Horse B" },
+    { id: "past-3", horseName: "Horse C" }
+  ];
+  h.context.document.querySelectorAll = selector => selector === ".past-delete-check:checked"
+    ? [{ value: "past-1" }, { value: "past-3" }]
+    : [];
+  forceNextWriteAbort(h.db);
+  await h.context.deleteSelectedPastPerformances();
+  assert.deepEqual(h.context.pastPerformances.map(x => x.id), ["past-1", "past-2", "past-3"]);
+  assert.equal(h.alerts.length, 1);
+});
+
+test("failed selected race-record deletion restores every selected race", async () => {
+  const h = await makeHarness();
+  h.context.raceRecords = [
+    { raceKey: "race-1" },
+    { raceKey: "race-2" },
+    { raceKey: "race-3" }
+  ];
+  h.context.document.querySelectorAll = selector => selector === ".race-delete-check:checked"
+    ? [{ value: "race-1" }, { value: "race-3" }]
+    : [];
+  forceNextWriteAbort(h.db);
+  await h.context.deleteSelectedRaceRecords();
+  assert.deepEqual(h.context.raceRecords.map(x => x.raceKey), ["race-1", "race-2", "race-3"]);
+  assert.equal(h.alerts.length, 1);
+});
