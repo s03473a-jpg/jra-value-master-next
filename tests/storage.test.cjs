@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
+const required = new Set(["mergeHorseMemos", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -23,6 +23,22 @@ for (const script of scripts) {
 for (const name of required) {
   if (!declarations.has(name)) throw new Error("Could not locate production function: " + name);
 }
+
+
+test("backup memo merge preserves non-empty local values and fills blank local entries", () => {
+  const h = vm.createContext({ Object, String });
+  vm.runInContext(declarations.get("mergeHorseMemos"), h);
+  const merged = h.mergeHorseMemos(
+    { "Local blank": "from backup", "Local missing": "backup only", "Both blank": "backup text" },
+    { "Local blank": "   ", "Local non-empty": "keep this", "Both blank": "" }
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(merged)), {
+    "Local blank": "from backup",
+    "Local missing": "backup only",
+    "Both blank": "backup text",
+    "Local non-empty": "keep this"
+  });
+});
 
 test("all inline JavaScript blocks in the app parse successfully", () => {
   assert.ok(scripts.length > 0, "index.html should contain inline JavaScript");
