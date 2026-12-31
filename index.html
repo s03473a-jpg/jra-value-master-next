@@ -1625,6 +1625,14 @@ document.getElementById("backupFile").addEventListener("change",async e=>{
   document.getElementById("restoreBackupButton").disabled=false;
  }catch(err){document.getElementById("backupStatus").textContent="ファイルを読み取れません。JSON形式のバックアップを選択してください。";}
 });
+function mergeHorseMemos(backupMemos,currentMemos){
+ const merged={...(backupMemos||{})};
+ Object.entries(currentMemos||{}).forEach(([name,memo])=>{
+  const hasCurrentMemo=memo!=null&&String(memo).trim().length>0;
+  if(hasCurrentMemo||!Object.prototype.hasOwnProperty.call(merged,name))merged[name]=memo;
+ });
+ return merged;
+}
 async function restoreBackupUnlocked(){
  if(!pendingBackup||validateBackup(pendingBackup)){alert("有効なバックアップファイルを選択してください。");return;}
  if(!confirm("バックアップ内の記録を現在のデータに統合します。予測・過去走はID重複を除いて追加し、同じ馬のメモは現在端末の内容を優先します。続けますか？"))return;
@@ -1646,7 +1654,7 @@ async function restoreBackupUnlocked(){
  const mergedRaces=[...raceRecords];
  const knownRaceKeys=new Set(mergedRaces.map(x=>x.raceKey));
  (incoming.raceRecords||[]).forEach(x=>{if(!knownRaceKeys.has(x.raceKey)){mergedRaces.push({...x,lapTimes:Array.isArray(x.lapTimes)?x.lapTimes:[]});knownRaceKeys.add(x.raceKey);}});
- const mergedMemos={...incoming.commonMemos,...commonMemos};
+ const mergedMemos=mergeHorseMemos(incoming.commonMemos,commonMemos);
  if(!await persistBatch([
   ["jraHorsesV1",mergedHorses],["jraPredictionsV1",mergedPred],["jraHistory",mergedHist],
   ["jraPastPerformancesV1",mergedPast],["jraRaceRecordsV1",mergedRaces],["jraHorseMemosV1",mergedMemos]
