@@ -329,16 +329,7 @@ horses=loadArray("jraHorsesV1");
 predictions=loadArray("jraPredictionsV1");
 history=loadArray("jraHistory");
 pastPerformances=loadArray("jraPastPerformancesV1");
-let jraPasteValidationMigrated=false;
-pastPerformances=pastPerformances.map(p=>{
- if(!isJraOfficialSourceName(p.source?.name))return p;
- const next={...p,...validatePastPerformanceRecord(p)};
- const nextCheck={status:"対象外",note:"JRA公式結果テキスト貼り付けのため外部照合不要",checkedAt:null};
- if(JSON.stringify(p.officialCheck||{})!==JSON.stringify(nextCheck)){next.officialCheck=nextCheck;}
- if(p.verificationStatus!==next.verificationStatus||JSON.stringify(p.qualityNotes||[])!==JSON.stringify(next.qualityNotes||[])||JSON.stringify(p.officialCheck||{})!==JSON.stringify(nextCheck)){jraPasteValidationMigrated=true;}
- return next;
-});
-if(jraPasteValidationMigrated)persist("jraPastPerformancesV1",pastPerformances);
+// JRA公式過去走の補正は、IndexedDBから正本を読み込んだ後にinitializeStorage内で行う。
 raceRecords=loadArray("jraRaceRecordsV1");
 commonMemos=loadObject("jraHorseMemosV1");
 function openAppStorageDb(){
