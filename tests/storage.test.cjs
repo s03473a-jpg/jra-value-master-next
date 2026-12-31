@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
+const required = new Set(["writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -491,3 +491,27 @@ function makeFailureHarness(hasDatabase) {
   vm.runInContext(declarations.get("handleStorageInitializationFailure"), context);
   return { context };
 }
+
+
+test("ready mutations wait until storage initialization has completed", async () => {
+  const h = await makeHarness();
+  let release;
+  h.context.storageInitializationPromise = new Promise(resolve => { release = resolve; });
+  h.context.appStorageInitializationFailed = false;
+  let ran = false;
+  const pending = h.context.runReadyStorageMutation(() => { ran = true; });
+  await Promise.resolve();
+  assert.equal(ran, false);
+  release();
+  await pending;
+  assert.equal(ran, true);
+});
+
+test("ready mutations are blocked after IndexedDB initialization fails", async () => {
+  const h = await makeHarness();
+  h.context.storageInitializationPromise = Promise.resolve();
+  h.context.appStorageInitializationFailed = true;
+  let ran = false;
+  await h.context.runReadyStorageMutation(() => { ran = true; });
+  assert.equal(ran, false);
+});
