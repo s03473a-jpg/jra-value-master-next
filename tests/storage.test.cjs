@@ -54,6 +54,8 @@ async function makeHarness() {
     normalizeStoredJraOfficialPastRows(value) { return { value, changed: false }; },
     appStorageWriteQueue: Promise.resolve(),
     storageMutationQueue: Promise.resolve(),
+    storageInitializationPromise: Promise.resolve(),
+    appStorageInitializationFailed: false,
     localStorage: (() => { const values = new Map(); return { getItem(key) { return values.has(key) ? values.get(key) : null; }, setItem(key, value) { values.set(key, value); }, removeItem(key) { values.delete(key); }, values }; })(),
     alert(message) { alerts.push(message); },
     console: { error() {}, info() {} },
