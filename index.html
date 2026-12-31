@@ -322,7 +322,7 @@ const APP_STORAGE_KEYS=["jraHorsesV1","jraPredictionsV1","jraHistory","jraPastPe
 // 旧localStorageの空データ救済は初回移行時だけに限定する。
 const APP_STORAGE_MIGRATION_KEY="__jraStorageMigrationV2";
 const appStorageCache=new Map();
-let appStorageDb=null,appStorageReady=false,appStorageWriteQueue=Promise.resolve();
+let appStorageDb=null,appStorageReady=false,appStorageInitializationFailed=false,appStorageWriteQueue=Promise.resolve();
 const appStorageChangedKeys=new Set();
 // 保存先のキャッシュを初期化してから、画面データを読み込む。
 horses=loadArray("jraHorsesV1");
@@ -1580,6 +1580,8 @@ async function clearHorsesUnlocked(){
 
 let pendingBackup=null;
 async function exportBackup(){
+ await storageInitializationPromise;
+ if(appStorageInitializationFailed)return;
  await appStorageWriteQueue;
  const payload={app:"JRA VALUE MASTER",version:1,exportedAt:new Date().toISOString(),data:{
   horses,predictions,history,pastPerformances,raceRecords,commonMemos
@@ -1771,6 +1773,7 @@ document.querySelector("header").appendChild(storageNotice);
 function handleStorageInitializationFailure(e){
  console.error("IndexedDB初期化失敗:",e);
  if(appStorageDb){
+  appStorageInitializationFailed=true;
   // DBを開けた後の読込・移行失敗時は、未確認データへの上書きを防ぐため操作をロックする。
   document.body.style.pointerEvents="none";
   storageNotice.textContent="端末内データの読み込みに失敗しました。保存件数は未確認です。登録・上書き操作をせず、再読み込みまたはバックアップを確認してください。";
@@ -1810,29 +1813,34 @@ function runStorageMutation(task){
  storageMutationQueue=operation.catch(()=>{});
  return operation;
 }
+async function runReadyStorageMutation(task){
+ await storageInitializationPromise;
+ if(appStorageInitializationFailed)return;
+ return runStorageMutation(task);
+}
 async function savePrediction(){
  if(savingPrediction)return;
  savingPrediction=true;
- try{return await runStorageMutation(()=>savePredictionUnlocked());}
+ try{return await runReadyStorageMutation(()=>savePredictionUnlocked());}
  finally{savingPrediction=false;}
 }
 async function saveResult(){
  if(savingResult)return;
  savingResult=true;
- try{return await runStorageMutation(()=>saveResultUnlocked());}
+ try{return await runReadyStorageMutation(()=>saveResultUnlocked());}
  finally{savingResult=false;}
 }
-async function deletePastPerformance(id){return runStorageMutation(()=>deletePastPerformanceUnlocked(id));}
-async function deleteSelectedPastPerformances(){return runStorageMutation(()=>deleteSelectedPastPerformancesUnlocked());}
-async function deleteRaceRecord(raceKey){return runStorageMutation(()=>deleteRaceRecordUnlocked(raceKey));}
-async function deleteSelectedRaceRecords(){return runStorageMutation(()=>deleteSelectedRaceRecordsUnlocked());}
-async function savePastPerformanceEdit(){return runStorageMutation(()=>savePastPerformanceEditUnlocked());}
-async function importPastPerformanceBulk(){return runStorageMutation(()=>importPastPerformanceBulkUnlocked());}
-async function overwritePastPerformanceBulk(){return runStorageMutation(()=>overwritePastPerformanceBulkUnlocked());}
-async function registerEntryCard(){return runStorageMutation(()=>registerEntryCardUnlocked());}
-async function restoreBackup(){return runStorageMutation(()=>restoreBackupUnlocked());}
-async function deleteHorse(index){return runStorageMutation(()=>deleteHorseUnlocked(index));}
-async function clearHorses(){return runStorageMutation(()=>clearHorsesUnlocked());}
+async function deletePastPerformance(id){return runReadyStorageMutation(()=>deletePastPerformanceUnlocked(id));}
+async function deleteSelectedPastPerformances(){return runReadyStorageMutation(()=>deleteSelectedPastPerformancesUnlocked());}
+async function deleteRaceRecord(raceKey){return runReadyStorageMutation(()=>deleteRaceRecordUnlocked(raceKey));}
+async function deleteSelectedRaceRecords(){return runReadyStorageMutation(()=>deleteSelectedRaceRecordsUnlocked());}
+async function savePastPerformanceEdit(){return runReadyStorageMutation(()=>savePastPerformanceEditUnlocked());}
+async function importPastPerformanceBulk(){return runReadyStorageMutation(()=>importPastPerformanceBulkUnlocked());}
+async function overwritePastPerformanceBulk(){return runReadyStorageMutation(()=>overwritePastPerformanceBulkUnlocked());}
+async function registerEntryCard(){return runReadyStorageMutation(()=>registerEntryCardUnlocked());}
+async function restoreBackup(){return runReadyStorageMutation(()=>restoreBackupUnlocked());}
+async function deleteHorse(index){return runReadyStorageMutation(()=>deleteHorseUnlocked(index));}
+async function clearHorses(){return runReadyStorageMutation(()=>clearHorsesUnlocked());}
 
 </script>
 </body>
