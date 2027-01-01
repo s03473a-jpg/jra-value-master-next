@@ -678,7 +678,7 @@ test("JRA original condition wording is extracted without normalization", () => 
     "",
     "定量",
     "コース：4,100メートル（芝）"
-  ].join("\\n");
+  ].join("\n");
   assert.equal(
     context.extractJraConditionText(obstacleSource),
     "障害3歳以上 オープン （国際） 定量"
