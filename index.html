@@ -1526,10 +1526,10 @@ function applyEntryCardRaceMeta(meta){
 function extractJraPedigreeFromBlock(block){
  const values={sire:"",dam:"",damsire:""};
  const labels={sire:/^(?:父|父馬|父名)$/,dam:/^(?:母|母馬|母名)$/,damsire:/^(?:母父|母の父|母父馬|母の父馬)$/};
- const clean=value=>String(value||"").replace(/^[：:：\\s　]+|[\\s　]+$/g,"").trim();
- const lines=Array.isArray(block)?block.map(x=>String(x||"")):String(block||"").split(/\\r?\\n/);
+ const clean=value=>String(value||"").replace(/^[：:：\s　]+|[\s　]+$/g,"").trim();
+ const lines=Array.isArray(block)?block.map(x=>String(x||"")):String(block||"").split(/\r?\n/);
  for(let i=0;i<lines.length;i++){
-  const cells=lines[i].split("\\t").map(clean);
+  const cells=lines[i].split("\t").map(clean);
   for(let c=0;c<cells.length;c++){
    const label=cells[c].replace(/[：:]$/,"").trim();
    for(const key of Object.keys(labels)){
@@ -1537,14 +1537,14 @@ function extractJraPedigreeFromBlock(block){
     let value=cells.slice(c+1).find(x=>x&&!Object.values(labels).some(re=>re.test(x)));
     if(!value){
      for(let j=i+1;j<Math.min(lines.length,i+3)&&!value;j++){
-      const next=lines[j].split("\\t").map(clean);
+      const next=lines[j].split("\t").map(clean);
       value=next.find(x=>x&&!Object.values(labels).some(re=>re.test(x)))||"";
      }
     }
     if(value)values[key]=value;
    }
   }
-  const inline=lines[i].match(/(?:^|[\\t\\s　])(父|母|母父|母の父)[：:：\\s　]+([^\\t\\n]+)/);
+  const inline=lines[i].match(/(?:^|[\t\s　])(父|母|母父|母の父)[：:：\s　]+([^\t\n]+)/);
   if(inline){const key=inline[1]==="父"?"sire":inline[1]==="母"?"dam":"damsire";if(!values[key])values[key]=clean(inline[2]);}
  }
  return values;
