@@ -776,6 +776,13 @@ function parseJraHorseName(value){
   else if(/chiho|chihou|chihou\.png/.test(imageUrl)||linkedMark[1]==="チホウ"||linkedMark[1]==="地方")horseMark="地";
   name=name.slice(linkedMark[0].length).replace(/^\*+|\*+$/g,"").trim();
  }
+ // Ctrl+C で画像の代替テキストだけが残る場合は「カクガイゴリアット」
+ // のように連結されるため、先頭の区分名を馬名から分離する。
+ const textMark=name.match(/^(カクガイ|マルガイ)(?=.+)/u);
+ if(textMark){
+  horseMark="外";
+  name=name.slice(textMark[0].length).trim();
+ }
  const match=name.match(/^[\s　]*[〇○◯◎●◉□■◇◆]?[\s　]*(外|地)(?=[\s　]|$)/u);
  if(match){horseMark=match[1];name=name.slice(match[0].length).trim();}
  return {horseMark,name};
