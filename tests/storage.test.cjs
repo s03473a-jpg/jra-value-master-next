@@ -1,0 +1,653 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const acorn = require("acorn");
+const { IDBFactory } = require("fake-indexeddb");
+
+const html = fs.readFileSync("index.html", "utf8");
+const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
+const declarations = new Map();
+
+for (const script of scripts) {
+  let ast;
+  try { ast = acorn.parse(script, { ecmaVersion: "latest", sourceType: "script" }); }
+  catch { continue; }
+  for (const node of ast.body) {
+    if (node.type === "FunctionDeclaration" && required.has(node.id?.name)) {
+      declarations.set(node.id.name, script.slice(node.start, node.end));
+    }
+  }
+}
+for (const name of required) {
+  if (!declarations.has(name)) throw new Error("Could not locate production function: " + name);
+}
+
+
+test("backup memo merge preserves non-empty local values and fills blank local entries", () => {
+  const h = vm.createContext({ Object, String });
+  vm.runInContext(declarations.get("mergeHorseMemos"), h);
+  const merged = h.mergeHorseMemos(
+    { "Local blank": "from backup", "Local missing": "backup only", "Both blank": "backup text" },
+    { "Local blank": "   ", "Local non-empty": "keep this", "Both blank": "" }
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(merged)), {
+    "Local blank": "from backup",
+    "Local missing": "backup only",
+    "Both blank": "backup text",
+    "Local non-empty": "keep this"
+  });
+});
+
+test("all inline JavaScript blocks in the app parse successfully", () => {
+  assert.ok(scripts.length > 0, "index.html should contain inline JavaScript");
+  for (const script of scripts) {
+    assert.doesNotThrow(() => acorn.parse(script, { ecmaVersion: "latest", sourceType: "script" }));
+  }
+});
+
+async function makeHarness() {
+  const factory = new IDBFactory();
+  const request = factory.open("jra-storage-test-" + Math.random(), 1);
+  request.onupgradeneeded = () => request.result.createObjectStore("appData", { keyPath: "key" });
+  const db = await new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const alerts = [];
+  const cache = new Map();
+  const changed = new Set();
+  const context = vm.createContext({
+    appStorageCache: cache,
+    appStorageChangedKeys: changed,
+    appStorageReady: true,
+    appStorageDb: db,
+    APP_STORAGE_KEYS: ["jraHorsesV1", "jraPredictionsV1", "jraHistory", "jraPastPerformancesV1", "jraRaceRecordsV1", "jraHorseMemosV1"],
+    APP_STORAGE_MIGRATION_KEY: "__jraStorageMigrationV2",
+    openAppStorageDb: async () => db,
+    isJraOfficialSourceName() { return false; },
+    normalizeStoredJraOfficialPastRows(value) { return { value, changed: false }; },
+    appStorageWriteQueue: Promise.resolve(),
+    storageMutationQueue: Promise.resolve(),
+    storageInitializationPromise: Promise.resolve(),
+    appStorageInitializationFailed: false,
+    localStorage: (() => { const values = new Map(); return { getItem(key) { return values.has(key) ? values.get(key) : null; }, setItem(key, value) { values.set(key, value); }, removeItem(key) { values.delete(key); }, values }; })(),
+    alert(message) { alerts.push(message); },
+    console: { error() {}, info() {} },
+    confirm() { return true; },
+    document: { body: { style: {} }, getElementById(id) { return this.elements?.[id] || { id, disabled: false, textContent: "", style: {}, value: "", innerHTML: "", replaceChildren() {} }; }, elements: {} },
+    storageNotice: { textContent: "" },
+    updateCourseChangeStatus() {},
+    editingHorseIndex: null,
+    lastCalculated: true,
+    savingPrediction: false,
+    savingResult: false,
+    normalizeRaceDate() { return "2026-12-30"; },
+    getSelectedDistance() { return 1600; },
+    horses: [{ name: "Horse A", probability: 0.7, ev: 1.2 }],
+    predictions: [],
+    refreshPredictionSelect() {},
+    showHistory() {},
+    cancelHorseEdit() {},
+    showHorses() {},
+    renderPastPerformanceList() {},
+    refreshPredictionSelect() {},
+    showHistory() {},
+    validateBackup() { return ""; },
+    applyPastBulkTableEdits() {},
+    clearPastPerformanceBulkInput() {},
+    pastPerformanceBulkRows: [],
+    pastPerformanceBulkRaceRecords: [],
+    pastPerformances: [],
+    raceRecords: [],
+    Promise, Map, Set, Error
+  });
+  vm.runInContext([...declarations.values()].join("\n"), context);
+  return { db, context, cache, changed, alerts };
+}
+
+function read(db, key) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("appData", "readonly");
+    const request = tx.objectStore("appData").get(key);
+    request.onsuccess = () => resolve(request.result?.value);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function putInitial(db, key, value) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("appData", "readwrite");
+    tx.objectStore("appData").put({ key, value });
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error("initial write aborted"));
+  });
+}
+
+function forceWriteAborts(db, count) {
+  const original = db.transaction.bind(db);
+  db.transaction = (...args) => {
+    const tx = original(...args);
+    if (count > 0 && args[1] === "readwrite") {
+      count -= 1;
+      Promise.resolve().then(() => { try { tx.abort(); } catch {} });
+    }
+    return tx;
+  };
+}
+
+function forceNextWriteAbort(db) {
+  const original = db.transaction.bind(db);
+  let armed = true;
+  db.transaction = (...args) => {
+    const tx = original(...args);
+    if (armed && args[1] === "readwrite") {
+      armed = false;
+      Promise.resolve().then(() => { try { tx.abort(); } catch {} });
+    }
+    return tx;
+  };
+}
+
+test("persistBatch commits all keys in one successful transaction", async () => {
+  const h = await makeHarness();
+  h.cache.set("horses", ["old"]);
+  h.cache.set("races", ["old"]);
+  const ok = await h.context.persistBatch([["horses", ["new"]], ["races", ["new"]]]);
+  assert.equal(ok, true);
+  assert.deepEqual(await read(h.db, "horses"), ["new"]);
+  assert.deepEqual(await read(h.db, "races"), ["new"]);
+  assert.deepEqual(h.cache.get("horses"), ["new"]);
+  assert.deepEqual(h.cache.get("races"), ["new"]);
+});
+
+test("persistBatch abort leaves every stored key unchanged and rolls cache back", async () => {
+  const h = await makeHarness();
+  await putInitial(h.db, "horses", ["old-horse"]);
+  await putInitial(h.db, "races", ["old-race"]);
+  h.cache.set("horses", ["old-horse"]);
+  h.cache.set("races", ["old-race"]);
+  forceNextWriteAbort(h.db);
+  const ok = await h.context.persistBatch([["horses", ["new-horse"]], ["races", ["new-race"]]]);
+  assert.equal(ok, false);
+  assert.deepEqual(await read(h.db, "horses"), ["old-horse"]);
+  assert.deepEqual(await read(h.db, "races"), ["old-race"]);
+  assert.deepEqual(h.cache.get("horses"), ["old-horse"]);
+  assert.deepEqual(h.cache.get("races"), ["old-race"]);
+  assert.equal(h.alerts.length, 1);
+});
+
+test("persistAndWait resolves only after the individual write commits", async () => {
+  const h = await makeHarness();
+  h.cache.set("horses", ["old"]);
+  const ok = await h.context.persistAndWait("horses", ["saved"]);
+  assert.equal(ok, true);
+  assert.deepEqual(await read(h.db, "horses"), ["saved"]);
+});
+
+test("persistAndWait reports abort and restores the prior cache value", async () => {
+  const h = await makeHarness();
+  await putInitial(h.db, "horses", ["stored"]);
+  h.cache.set("horses", ["stored"]);
+  forceNextWriteAbort(h.db);
+  const ok = await h.context.persistAndWait("horses", ["not-saved"]);
+  assert.equal(ok, false);
+  assert.deepEqual(await read(h.db, "horses"), ["stored"]);
+  assert.deepEqual(h.cache.get("horses"), ["stored"]);
+  assert.equal(h.alerts.length, 1);
+});
+
+
+test("deleteHorse keeps both UI state and cached data intact when persistence aborts", async () => {
+  const h = await makeHarness();
+  const original = [{ name: "Horse A" }, { name: "Horse B" }];
+  h.context.horses = original;
+  h.cache.set("jraHorsesV1", original);
+  forceNextWriteAbort(h.db);
+  await h.context.deleteHorse(0);
+  assert.deepEqual(h.context.horses.map(x => x.name), ["Horse A", "Horse B"]);
+  assert.deepEqual(h.cache.get("jraHorsesV1").map(x => x.name), ["Horse A", "Horse B"]);
+  assert.equal(h.context.horses.length, 2);
+  assert.equal(h.alerts.length, 1);
+});
+
+
+test("overlapping failed writes do not restore a stale intermediate cache value", async () => {
+  const h = await makeHarness();
+  await putInitial(h.db, "horses", ["original"]);
+  h.cache.set("horses", ["original"]);
+  forceWriteAborts(h.db, 2);
+  const first = h.context.persistAndWait("horses", ["first-attempt"]);
+  const second = h.context.persistAndWait("horses", ["second-attempt"]);
+  const results = await Promise.all([first, second]);
+  assert.deepEqual(results, [false, false]);
+  assert.deepEqual(await read(h.db, "horses"), ["original"]);
+  assert.deepEqual(h.cache.get("horses"), ["original"]);
+});
+
+
+function setupRestoreState(context) {
+  context.horses = [{ name: "Existing Horse" }];
+  context.predictions = [{ id: "existing-prediction", horses: [] }];
+  context.history = [{ date: "existing-history" }];
+  context.pastPerformances = [{ id: "existing-past", horseName: "Existing Horse" }];
+  context.raceRecords = [{ raceKey: "existing-race", lapTimes: [] }];
+  context.commonMemos = { "Existing Horse": "keep" };
+  context.pendingBackup = { data: {
+    horses: [{ name: "Backup Horse" }],
+    predictions: [{ id: "backup-prediction", horses: [] }],
+    history: [{ date: "backup-history" }],
+    pastPerformances: [{ id: "backup-past", horseName: "Backup Horse" }],
+    raceRecords: [{ raceKey: "backup-race", lapTimes: [12.3] }],
+    commonMemos: { "Backup Horse": "from backup" }
+  }};
+}
+
+test("restoreBackup keeps every in-memory dataset unchanged when its atomic write aborts", async () => {
+  const h = await makeHarness();
+  setupRestoreState(h.context);
+  const before = {
+    horses: h.context.horses,
+    predictions: h.context.predictions,
+    history: h.context.history,
+    pastPerformances: h.context.pastPerformances,
+    raceRecords: h.context.raceRecords,
+    commonMemos: h.context.commonMemos
+  };
+  forceNextWriteAbort(h.db);
+  await h.context.restoreBackup();
+  for (const key of Object.keys(before)) assert.equal(h.context[key], before[key], key + " reference should remain unchanged");
+  assert.ok(h.context.pendingBackup, "failed restore should keep the selected backup available");
+  assert.equal(h.alerts.length, 1);
+});
+
+test("restoreBackup commits all six datasets before replacing in-memory state", async () => {
+  const h = await makeHarness();
+  setupRestoreState(h.context);
+  await h.context.restoreBackup();
+  assert.equal(JSON.stringify(h.context.horses.map(x => x.name)), JSON.stringify(["Existing Horse", "Backup Horse"]));
+  assert.equal(JSON.stringify(h.context.predictions.map(x => x.id)), JSON.stringify(["existing-prediction", "backup-prediction"]));
+  assert.equal(JSON.stringify(h.context.history.map(x => x.date)), JSON.stringify(["existing-history", "backup-history"]));
+  assert.equal(JSON.stringify(h.context.pastPerformances.map(x => x.id)), JSON.stringify(["existing-past", "backup-past"]));
+  assert.equal(JSON.stringify(h.context.raceRecords.map(x => x.raceKey)), JSON.stringify(["existing-race", "backup-race"]));
+  assert.equal(h.context.commonMemos["Existing Horse"], "keep");
+  assert.equal(h.context.commonMemos["Backup Horse"], "from backup");
+  assert.equal(h.context.pendingBackup, null);
+  for (const [key, expected] of [
+    ["jraHorsesV1", h.context.horses],
+    ["jraPredictionsV1", h.context.predictions],
+    ["jraHistory", h.context.history],
+    ["jraPastPerformancesV1", h.context.pastPerformances],
+    ["jraRaceRecordsV1", h.context.raceRecords],
+    ["jraHorseMemosV1", h.context.commonMemos]
+  ]) assert.equal(JSON.stringify(await read(h.db, key)), JSON.stringify(expected), key);
+});
+
+
+function setupBulkImportState(h) {
+  const context = h.context;
+  context.pastPerformances = [{ id: "old-past", horseName: "Old Horse", raceDate: "2025-01-01", course: "東京", distance: 1600 }];
+  context.raceRecords = [{ id: "old-race", raceKey: "old-race-key", lapTimes: [12.1] }];
+  context.pastPerformanceBulkRows = [{
+    errors: [], duplicate: false,
+    record: { id: "new-past", horseName: "New Horse", raceDate: "2025-02-01", course: "中山", raceNumber: 1, distance: 1800, surface: "芝" }
+  }];
+  context.pastPerformanceBulkRaceRecords = [{
+    id: "new-race", raceKey: "2025-02-01|中山|1|1800|芝", raceDate: "2025-02-01", course: "中山", raceNumber: 1, distance: 1800, surface: "芝", lapTimes: [12.2]
+  }];
+  h.cache.set("jraPastPerformancesV1", context.pastPerformances);
+  h.cache.set("jraRaceRecordsV1", context.raceRecords);
+}
+
+test("bulk import restores both in-memory datasets and leaves IndexedDB unchanged on atomic abort", async () => {
+  const h = await makeHarness();
+  setupBulkImportState(h);
+  await putInitial(h.db, "jraPastPerformancesV1", h.context.pastPerformances);
+  await putInitial(h.db, "jraRaceRecordsV1", h.context.raceRecords);
+  const oldPast = h.context.pastPerformances, oldRaces = h.context.raceRecords;
+  forceNextWriteAbort(h.db);
+  await h.context.importPastPerformanceBulk();
+  assert.equal(JSON.stringify(h.context.pastPerformances), JSON.stringify(oldPast));
+  assert.equal(JSON.stringify(h.context.raceRecords), JSON.stringify(oldRaces));
+  assert.equal(JSON.stringify(await read(h.db, "jraPastPerformancesV1")), JSON.stringify(oldPast));
+  assert.equal(JSON.stringify(await read(h.db, "jraRaceRecordsV1")), JSON.stringify(oldRaces));
+  assert.equal(h.alerts.length, 1);
+});
+
+test("bulk overwrite restores existing records and keeps both storage keys unchanged on abort", async () => {
+  const h = await makeHarness();
+  setupBulkImportState(h);
+  const oldPast = h.context.pastPerformances, oldRaces = h.context.raceRecords;
+  await putInitial(h.db, "jraPastPerformancesV1", oldPast);
+  await putInitial(h.db, "jraRaceRecordsV1", oldRaces);
+  forceNextWriteAbort(h.db);
+  await h.context.overwritePastPerformanceBulk();
+  assert.equal(JSON.stringify(h.context.pastPerformances), JSON.stringify(oldPast));
+  assert.equal(JSON.stringify(h.context.raceRecords), JSON.stringify(oldRaces));
+  assert.equal(JSON.stringify(await read(h.db, "jraPastPerformancesV1")), JSON.stringify(oldPast));
+  assert.equal(JSON.stringify(await read(h.db, "jraRaceRecordsV1")), JSON.stringify(oldRaces));
+  assert.equal(h.alerts.length, 1);
+});
+
+
+test("bulk import commits both datasets together and only then clears the staged input", async () => {
+  const h = await makeHarness();
+  setupBulkImportState(h);
+  const oldPast = h.context.pastPerformances;
+  const oldRaces = h.context.raceRecords;
+  await putInitial(h.db, "jraPastPerformancesV1", oldPast);
+  await putInitial(h.db, "jraRaceRecordsV1", oldRaces);
+  await h.context.importPastPerformanceBulk();
+  assert.equal(h.context.pastPerformances.length, 2);
+  assert.equal(h.context.raceRecords.length, 2);
+  assert.equal(JSON.stringify(await read(h.db, "jraPastPerformancesV1")), JSON.stringify(h.context.pastPerformances));
+  assert.equal(JSON.stringify(await read(h.db, "jraRaceRecordsV1")), JSON.stringify(h.context.raceRecords));
+  assert.equal(h.context.pastPerformanceBulkRows.length, 1, "the staged parser data is not part of the saved-data reset stub");
+});
+
+
+test("failed prediction save restores the prior list and does not remove an unrelated first item", async () => {
+  const h = await makeHarness();
+  const existing = { id: "existing", winner: null, horses: [] };
+  h.context.predictions = [existing];
+  h.context.lastCalculated = true;
+  h.context.document.elements = {
+    race: { value: "11R Test" }, raceDate: { value: "2026/12/30" },
+    course: { value: "中山" }, surface: { value: "芝" }, going: { value: "良" },
+    raceStartTime: { value: "" }, raceMeeting: { value: "" }, raceAgeCondition: { value: "" },
+    raceClass: { value: "" }, raceSexCondition: { value: "" }, raceWeightCondition: { value: "" },
+    raceDirection: { value: "" }, previousCourseLayout: { value: "" }, courseLayout: { value: "" },
+    predictionStatus: { textContent: "" }
+  };
+  forceNextWriteAbort(h.db);
+  await h.context.savePrediction();
+  assert.deepEqual(h.context.predictions.map(p => p.id), ["existing"]);
+  assert.equal(h.context.savingPrediction, false);
+});
+
+test("failed result save restores the exact previous result fields", async () => {
+  const h = await makeHarness();
+  const prediction = { id: "p1", winner: "Old Winner", resultAt: "old-timestamp", horses: [{ name: "Horse A" }] };
+  h.context.predictions = [prediction];
+  h.context.document.elements = {
+    predictionSelect: { value: "p1" }, winnerSelect: { value: "Horse A" },
+    resultStatus: { textContent: "" }
+  };
+  forceNextWriteAbort(h.db);
+  await h.context.saveResult();
+  assert.equal(prediction.winner, "Old Winner");
+  assert.equal(prediction.resultAt, "old-timestamp");
+  assert.equal(h.context.savingResult, false);
+});
+
+
+test("failed past-performance deletion restores the original record list", async () => {
+  const h = await makeHarness();
+  const records = [{ id: "past-1", horseName: "Horse A" }, { id: "past-2", horseName: "Horse B" }];
+  h.context.pastPerformances = records;
+  forceNextWriteAbort(h.db);
+  await h.context.deletePastPerformance("past-1");
+  assert.deepEqual(h.context.pastPerformances.map(x => x.id), ["past-1", "past-2"]);
+});
+
+test("failed race-record deletion restores the original race list", async () => {
+  const h = await makeHarness();
+  const records = [{ raceKey: "race-1" }, { raceKey: "race-2" }];
+  h.context.raceRecords = records;
+  forceNextWriteAbort(h.db);
+  await h.context.deleteRaceRecord("race-1");
+  assert.deepEqual(h.context.raceRecords.map(x => x.raceKey), ["race-1", "race-2"]);
+});
+
+test("overlapping prediction and result saves are serialized across mutation and rollback", async () => {
+  const h = await makeHarness();
+  const existing = { id: "existing", winner: null, resultAt: null, horses: [{ name: "Horse A" }] };
+  h.context.predictions = [existing];
+  h.context.lastCalculated = true;
+  h.context.horses = [{ name: "Horse B", probability: 0.4, ev: 1.1 }];
+  h.context.document.elements = {
+    race: { value: "11R Test" }, raceDate: { value: "2026/12/30" },
+    course: { value: "中山" }, surface: { value: "芝" }, going: { value: "良" },
+    raceStartTime: { value: "" }, raceMeeting: { value: "" }, raceAgeCondition: { value: "" },
+    raceClass: { value: "" }, raceSexCondition: { value: "" }, raceWeightCondition: { value: "" },
+    raceDirection: { value: "" }, previousCourseLayout: { value: "" }, courseLayout: { value: "" },
+    predictionStatus: { textContent: "" }, predictionSelect: { value: "existing" },
+    winnerSelect: { value: "Horse A" }, resultStatus: { textContent: "" }
+  };
+  forceNextWriteAbort(h.db);
+  const first = h.context.savePrediction();
+  const second = h.context.saveResult();
+  await Promise.all([first, second]);
+  assert.equal(h.context.predictions.length, 1, "failed new prediction must be rolled back");
+  assert.equal(h.context.predictions[0].winner, "Horse A", "queued result save must remain applied");
+  assert.equal(JSON.stringify(await read(h.db, "jraPredictionsV1")), JSON.stringify(h.context.predictions));
+});
+
+
+test("rapid duplicate prediction-save clicks enqueue only one save", async () => {
+  const h = await makeHarness();
+  h.context.predictions = [{ id: "existing", winner: null, horses: [] }];
+  h.context.lastCalculated = true;
+  h.context.horses = [{ name: "Horse B", probability: 0.4, ev: 1.1 }];
+  h.context.document.elements = {
+    race: { value: "11R Test" }, raceDate: { value: "2026/12/30" },
+    course: { value: "中山" }, surface: { value: "芝" }, going: { value: "良" },
+    raceStartTime: { value: "" }, raceMeeting: { value: "" }, raceAgeCondition: { value: "" },
+    raceClass: { value: "" }, raceSexCondition: { value: "" }, raceWeightCondition: { value: "" },
+    raceDirection: { value: "" }, previousCourseLayout: { value: "" }, courseLayout: { value: "" },
+    predictionStatus: { textContent: "" }
+  };
+  await Promise.all([h.context.savePrediction(), h.context.savePrediction()]);
+  assert.equal(h.context.predictions.length, 2, "only one new prediction should be added");
+  assert.equal(JSON.stringify(await read(h.db, "jraPredictionsV1")), JSON.stringify(h.context.predictions));
+  assert.equal(h.context.savingPrediction, false);
+});
+
+test("rapid duplicate result-save clicks enqueue only one result mutation", async () => {
+  const h = await makeHarness();
+  const prediction = { id: "p1", winner: null, resultAt: null, horses: [{ name: "Horse A" }] };
+  h.context.predictions = [prediction];
+  h.context.document.elements = {
+    predictionSelect: { value: "p1" }, winnerSelect: { value: "Horse A" },
+    resultStatus: { textContent: "" }
+  };
+  await Promise.all([h.context.saveResult(), h.context.saveResult()]);
+  assert.equal(prediction.winner, "Horse A");
+  assert.ok(prediction.resultAt);
+  assert.equal(h.context.savingResult, false);
+  assert.equal(JSON.stringify(await read(h.db, "jraPredictionsV1")), JSON.stringify(h.context.predictions));
+});
+
+
+test("startup does not write localStorage-derived past-performance data before IndexedDB loads", async () => {
+  const storageSetup = html.slice(html.indexOf("const APP_STORAGE_KEYS"), html.indexOf("function openAppStorageDb"));
+  assert.doesNotMatch(storageSetup, /persist\(["']jraPastPerformancesV1["']/);
+  assert.doesNotMatch(storageSetup, /pastPerformances\s*=\s*pastPerformances\.map/);
+
+  const h = await makeHarness();
+  const indexedDbRows = [{ id: "newer-db-row", horseName: "DB Horse" }];
+  const staleLocalRows = [{ id: "older-local-row", horseName: "Old Local Horse" }];
+  await putInitial(h.db, "jraPastPerformancesV1", indexedDbRows);
+  await putInitial(h.db, "__jraStorageMigrationV2", true);
+  h.context.localStorage.setItem("jraPastPerformancesV1", JSON.stringify(staleLocalRows));
+  h.context.appStorageReady = false;
+
+  await h.context.initializeStorage();
+
+  assert.deepEqual(JSON.parse(JSON.stringify(h.cache.get("jraPastPerformancesV1"))), indexedDbRows);
+  assert.deepEqual(await read(h.db, "jraPastPerformancesV1"), indexedDbRows);
+});
+
+test("initial migration rescues legacy data once, but never resurrects it after an intentional empty save", async () => {
+  const h = await makeHarness();
+  h.context.appStorageReady = false;
+  h.context.localStorage.setItem("jraHorsesV1", JSON.stringify([{ name: "Legacy Horse" }]));
+  await putInitial(h.db, "jraHorsesV1", []);
+  await h.context.initializeStorage();
+  assert.deepEqual(JSON.parse(JSON.stringify(h.context.appStorageCache.get("jraHorsesV1"))), [{ name: "Legacy Horse" }]);
+  assert.equal(await read(h.db, "__jraStorageMigrationV2"), true);
+
+  // Simulate a later user action that intentionally clears the list while old localStorage remains stale.
+  await putInitial(h.db, "jraHorsesV1", []);
+  await h.context.initializeStorage();
+  assert.deepEqual(JSON.parse(JSON.stringify(h.context.appStorageCache.get("jraHorsesV1"))), []);
+  assert.deepEqual(await read(h.db, "jraHorsesV1"), []);
+});
+
+test("storage initialization failure locks editing when IndexedDB was opened", () => {
+  const h = makeFailureHarness(true);
+  h.context.handleStorageInitializationFailure(new Error("migration read failed"));
+  assert.equal(h.context.document.body.style.pointerEvents, "none");
+  assert.match(h.context.storageNotice.textContent, /保存件数は未確認/);
+  assert.match(h.context.document.elements.pastStorageStatus.innerHTML, /登録・上書き・削除は無効/);
+});
+
+test("storage initialization falls back to localStorage only when IndexedDB could not be opened", () => {
+  const h = makeFailureHarness(false);
+  h.context.handleStorageInitializationFailure(new Error("IndexedDB unavailable"));
+  assert.equal(h.context.document.body.style.pointerEvents, "auto");
+  assert.match(h.context.storageNotice.textContent, /localStorageデータで動作/);
+});
+
+function makeFailureHarness(hasDatabase) {
+  const body = { style: {} };
+  const elements = { pastStorageStatus: { innerHTML: "" } };
+  const context = vm.createContext({
+    appStorageDb: hasDatabase ? {} : null,
+    document: { body, elements, getElementById(id) { return elements[id] || null; } },
+    storageNotice: { textContent: "" },
+    console: { error() {} },
+    updateCourseChangeStatus() {},
+    showHorses() {},
+    refreshPredictionSelect() {},
+    showHistory() {},
+    renderPastPerformanceList() {}
+  });
+  vm.runInContext(declarations.get("handleStorageInitializationFailure"), context);
+  return { context };
+}
+
+
+test("ready mutations wait until storage initialization has completed", async () => {
+  const h = await makeHarness();
+  let release;
+  h.context.storageInitializationPromise = new Promise(resolve => { release = resolve; });
+  h.context.appStorageInitializationFailed = false;
+  let ran = false;
+  const pending = h.context.runReadyStorageMutation(() => { ran = true; });
+  await Promise.resolve();
+  assert.equal(ran, false);
+  release();
+  await pending;
+  assert.equal(ran, true);
+});
+
+test("ready mutations are blocked after IndexedDB initialization fails", async () => {
+  const h = await makeHarness();
+  h.context.storageInitializationPromise = Promise.resolve();
+  h.context.appStorageInitializationFailed = true;
+  let ran = false;
+  await h.context.runReadyStorageMutation(() => { ran = true; });
+  assert.equal(ran, false);
+});
+
+test("failed past-performance edit restores the original list and keeps the edit panel open", async () => {
+  const h = await makeHarness();
+  const original = [{ id: "past-edit", horseName: "Horse A", raceDate: "2025-01-01", course: "東京", surface: "芝", distance: 1600 }];
+  h.context.pastPerformances = original;
+  h.context.validatePastPerformanceRecord = record => record;
+  const panel = {
+    dataset: { recordId: "past-edit" },
+    querySelectorAll() {
+      return [{ dataset: { field: "horseName" }, value: "Horse A Updated" }];
+    },
+    style: {}
+  };
+  h.context.document.elements = { pastPerformanceEditPanel: panel };
+  forceNextWriteAbort(h.db);
+  await h.context.savePastPerformanceEdit();
+  assert.deepEqual(h.context.pastPerformances.map(x => x.horseName), ["Horse A"]);
+  assert.equal(panel.dataset.recordId, "past-edit", "failed save should leave the edit session available");
+  assert.equal(h.alerts.length, 1);
+});
+
+test("failed selected past-performance deletion restores every selected record", async () => {
+  const h = await makeHarness();
+  h.context.pastPerformances = [
+    { id: "past-1", horseName: "Horse A" },
+    { id: "past-2", horseName: "Horse B" },
+    { id: "past-3", horseName: "Horse C" }
+  ];
+  h.context.document.querySelectorAll = selector => selector === ".past-delete-check:checked"
+    ? [{ value: "past-1" }, { value: "past-3" }]
+    : [];
+  forceNextWriteAbort(h.db);
+  await h.context.deleteSelectedPastPerformances();
+  assert.deepEqual(h.context.pastPerformances.map(x => x.id), ["past-1", "past-2", "past-3"]);
+  assert.equal(h.alerts.length, 1);
+});
+
+test("failed selected race-record deletion restores every selected race", async () => {
+  const h = await makeHarness();
+  h.context.raceRecords = [
+    { raceKey: "race-1" },
+    { raceKey: "race-2" },
+    { raceKey: "race-3" }
+  ];
+  h.context.document.querySelectorAll = selector => selector === ".race-delete-check:checked"
+    ? [{ value: "race-1" }, { value: "race-3" }]
+    : [];
+  forceNextWriteAbort(h.db);
+  await h.context.deleteSelectedRaceRecords();
+  assert.deepEqual(h.context.raceRecords.map(x => x.raceKey), ["race-1", "race-2", "race-3"]);
+  assert.equal(h.alerts.length, 1);
+});
+
+
+test("completed migration does not resurrect stale localStorage when an IndexedDB key is missing", async () => {
+  const h = await makeHarness();
+  h.context.appStorageReady = false;
+  await putInitial(h.db, "__jraStorageMigrationV2", true);
+  h.context.localStorage.setItem("jraHorsesV1", JSON.stringify([{ name: "Stale Legacy Horse" }]));
+
+  // Simulate a missing IndexedDB key after migration (for example, an incomplete/removed record).
+  await h.context.initializeStorage();
+
+  assert.deepEqual(JSON.parse(JSON.stringify(h.context.appStorageCache.get("jraHorsesV1"))), []);
+  assert.deepEqual(await read(h.db, "jraHorsesV1"), []);
+});
+
+
+test("initialized array cache does not fall back to stale localStorage when its value is null", async () => {
+  const h = await makeHarness();
+  h.cache.set("jraHorsesV1", null);
+  h.context.localStorage.setItem("jraHorsesV1", JSON.stringify([{ name: "Stale Horse" }]));
+  assert.deepEqual(JSON.parse(JSON.stringify(h.context.loadArray("jraHorsesV1"))), []);
+});
+
+test("initialized object cache does not fall back to stale localStorage when its value is null", async () => {
+  const h = await makeHarness();
+  h.cache.set("jraHorseMemosV1", null);
+  h.context.localStorage.setItem("jraHorseMemosV1", JSON.stringify({ "Stale Horse": "old memo" }));
+  assert.deepEqual(JSON.parse(JSON.stringify(h.context.loadObject("jraHorseMemosV1"))), {});
+});
+
+
+test("multi-key writes are refused when IndexedDB is unavailable instead of relying on non-atomic localStorage rollback", async () => {
+  const h = await makeHarness();
+  h.context.appStorageReady = false;
+  h.context.appStorageDb = null;
+  h.context.localStorage.setItem("horses", JSON.stringify(["old-horse"]));
+  h.cache.set("horses", ["old-horse"]);
+
+  const ok = await h.context.persistBatch([["horses", ["new-horse"]], ["races", ["new-race"]]]);
+
+  assert.equal(ok, false);
+  assert.equal(h.context.localStorage.getItem("horses"), JSON.stringify(["old-horse"]));
+  assert.equal(h.context.localStorage.getItem("races"), null);
+  assert.deepEqual(h.cache.get("horses"), ["old-horse"]);
+  assert.equal(h.cache.has("races"), false);
+  assert.equal(h.alerts.length, 1);
+});
