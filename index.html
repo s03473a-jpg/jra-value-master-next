@@ -1526,7 +1526,7 @@ function applyEntryCardRaceMeta(meta){
 function extractJraPedigreeFromBlock(block){
  const values={sire:"",dam:"",damsire:""};
  const labels={sire:/^(?:父|父馬|父名)$/,dam:/^(?:母|母馬|母名)$/,damsire:/^(?:母父|母の父|母父馬|母の父馬)$/};
- const clean=value=>String(value||"").replace(/^[：:：\s　]+|[\s　]+$/g,"").trim();
+ const clean=value=>String(value||"").replace(/^[（(［\[]+/,"").replace(/[）)］\]]+$/,"").replace(/^[：:：\s　]+|[\s　]+$/g,"").trim();
  const lines=Array.isArray(block)?block.map(x=>String(x||"")):String(block||"").split(/\r?\n/);
  const labelKey=label=>{for(const key of Object.keys(labels))if(labels[key].test(label.replace(/[：:]$/,"").trim()))return key;return "";};
  for(let i=0;i<lines.length;i++){
@@ -1541,14 +1541,12 @@ function extractJraPedigreeFromBlock(block){
      value=next.find(x=>x&&!labelKey(x))||"";
     }
    }
-   if(value)values[key]=value;
+   if(value)values[key]=clean(value);
   }
-  const inline=/父|母父|母の父|母/g;
-  let match;
-  while((match=inline.exec(lines[i]))!==null){
-   const rest=lines[i].slice(inline.lastIndex).replace(/^[：:：\s　]+/,"");
-   const key=match[0]==="父"?"sire":match[0]==="母"?"dam":"damsire";
-   const value=clean(rest.split(/\t/)[0]);
+  const inline=lines[i].match(/(?:^|[\t\s　(（])(母の父|母父|父|母)[：:：\s　]+([^\t\n]+)/);
+  if(inline){
+   const key=inline[1]==="父"?"sire":inline[1]==="母"?"dam":"damsire";
+   const value=clean(inline[2]);
    if(value&&!values[key])values[key]=value;
   }
  }
