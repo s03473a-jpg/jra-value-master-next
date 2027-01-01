@@ -739,6 +739,12 @@ function stripJraHorseMark(value){
   .replace(/\s*B$/i,"")
   .trim();
 }
+function extractJraConditionText(raw){
+ const source=String(raw||"");
+ const lines=source.split(/\r?\n/).map(line=>line.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim()).filter(Boolean);
+ const candidates=lines.filter(line=>/(?:馬齢|定量|ハンデ)/.test(line)&&/(?:\d歳|新馬|未勝利|オープン|\d勝クラス|混合|国際|牝|牡|指定)/.test(line));
+ return candidates.length?candidates[candidates.length-1]:"";
+}
 function parseJraStandardResultTextToTsv(raw,options={}){
  const text=String(raw||"").replace(/\*\*/g,"");
  if(!/レース結果/.test(text)||!/ハロンタイム/.test(text)||!/コース：/.test(text)||!/枠\d+\S*\s+\d{1,2}\s+/.test(text))return null;
@@ -748,19 +754,20 @@ function parseJraStandardResultTextToTsv(raw,options={}){
  const weather=(text.match(/天候\s*([^\s　]+)/)||[])[1]||"";
  const goingMatch=text.match(/(?:ダート|芝)\s*(良|稍重|重|不良)/),going=goingMatch?goingMatch[1]:"";
  const ci=text.match(/コース：\s*([\d,]+)\s*メートル\s*（\s*(芝|ダート)(?:\s*・\s*([^）]+))?\s*）/);
- const distance=ci?ci[1].replace(/,/g,""):"",surface=ci?ci[2]:"",directionRaw=ci?ci[3].trim():"",direction=(directionRaw.match(/右|左|直線/)||[])[0]||"",courseLayout=(directionRaw.match(/外|内/)||[])[0]||"";
+ const distance=ci?ci[1].replace(/,/g,""):"",surface=/障害/.test(text.slice(0,text.indexOf("コース：")))? "障害":(ci?ci[2]:""),directionRaw=ci?ci[3].trim():"",direction=(directionRaw.match(/右|左|直線/)||[])[0]||"",courseLayout=(directionRaw.match(/外|内/)||[])[0]||"";
  const age=(text.match(/(?:^|\n)\s*(\d歳(?:以上|以下)?)/)||[])[1]||"";
  const klass=(text.match(/(?:\d歳)?\s*(新馬|未勝利|オープン|\d勝クラス)/)||[])[1]||"";
  const sex=/牝［指定］|牝[指定]/.test(text)?"牝馬限定":/牡［指定］|牡[指定]/.test(text)?"牡馬限定":/混合/.test(text)?"混合":"";
  const designation=/［指定］|[（(]指定[）)]/.test(text)?"指定":"";
  const weightCondition=(text.match(/(馬齢|定量|ハンデ)/)||[])[1]||"";
+ const conditionText=extractJraConditionText(text);
  const lapLine=(text.match(/ハロンタイム\s*([^\n]+)/)||[])[1]||"";
  parsedJraPrintRaceLapTimes=(lapLine.match(/\d{1,2}\.\d{1,2}/g)||[]).map(Number);
  const last=text.match(/上り\s*4F\s*(\d{1,2}\.\d)\s*[-－–]\s*3F\s*(\d{1,2}\.\d)/);
  parsedJraPrintRaceLast4F=last?Number(last[1]):null;parsedJraPrintRaceLast3F=last?Number(last[2]):null;
  const starts=[],startRe=/^(\d{1,2}|中止)\s+枠(\d+)\S*\s+(\d{1,2})(?:\s+(.+))?$/;
  lines.forEach((line,i)=>{const m=line.match(startRe);if(m)starts.push({i,m});});
- const headers=["着順","枠","馬番","馬名","性齢","負担重量","騎手名","タイム","着差","コーナー通過順位","推定上り","馬体重","馬体重増減","調教師名","単勝人気","レース日","競馬場","芝ダート","距離","馬場","出走頭数","斤量","騎手","走破タイム","上がり3F","出典","天候","レース番号","年齢条件","クラス","性別条件","指定条件","負担重量条件","回り","コース形態","ラップタイム","レース全体上り4F","レース全体上り3F","ブリンカー"];
+ const headers=["着順","枠","馬番","馬名","性齢","負担重量","騎手名","タイム","着差","コーナー通過順位","推定上り","馬体重","馬体重増減","調教師名","単勝人気","レース日","競馬場","芝ダート","距離","馬場","出走頭数","斤量","騎手","走破タイム","上がり3F","出典","天候","レース番号","年齢条件","クラス","性別条件","指定条件","負担重量条件","回り","コース形態","ラップタイム","レース全体上り4F","レース全体上り3F","ブリンカー","条件原文"];
  const out=[headers.join("\t")],raceDate=date?date[1]+"/"+date[2].padStart(2,"0")+"/"+date[3].padStart(2,"0"):"";
  for(let k=0;k<starts.length;k++){
   const {i,m}=starts[k],block=lines.slice(i,starts[k+1]?.i??lines.length),joined=block.join(" ");
@@ -778,7 +785,7 @@ function parseJraStandardResultTextToTsv(raw,options={}){
    if(decimals.length){const dm=decimals[decimals.length-1];last3=dm[1];const beforeLast=beforeBody.slice(0,dm.index).trim();const nums=beforeLast.match(/(?:^|\s)(\d{1,2}(?:\s+\d{1,2}){1,3})$/);if(nums){corner=nums[1].trim().replace(/\s+/g,"-");margin=beforeLast.slice(0,nums.index).trim();}else margin=beforeLast;}else margin=beforeBody;
    let afterBody=joined.slice(bodyMatch.index+bodyMatch[0].length).split(/ハロンタイム|上り\s*4F|コーナー通過順位|払戻金/)[0].trim();if(options.allowTrailingText){afterBody=afterBody.replace(/(?:\s+タイム)+\s*$/,"").trim().replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));}const pm=afterBody.match(/^(.*?)\s+(\d{1,2})$/);if(pm){trainer=clean(pm[1]);pop=pm[2];}else if(options.allowTrailingText){const tail=afterBody.match(/(?:^|\s)([^\d]+?)\s+(\d{1,2})\s*$/);if(tail){trainer=clean(tail[1]);pop=tail[2];}}
   }else{const after=joined.slice(joined.indexOf(time)+time.length).trim();margin=after.replace(/\b\d{1,2}(?:\s+\d{1,2}){1,3}\s*$/,"").trim();}
-  const row=[m[1],m[2],m[3],name,sexAge,carried,jockey,time,margin,corner,last3,body,change,trainer,pop,raceDate,course?course[1]:"",surface,distance,going,String(starts.length),carried,jockey,time,last3,"JRA公式結果テキスト（貼り付け取込）",weather,race?race[1]:"",age,klass,sex,designation,weightCondition,direction,courseLayout,parsedJraPrintRaceLapTimes.join(","),parsedJraPrintRaceLast4F??"",parsedJraPrintRaceLast3F??"",/ブリンカー着用|\bB\b/i.test(joined)?"着用":""];
+  const row=[m[1],m[2],m[3],name,sexAge,carried,jockey,time,margin,corner,last3,body,change,trainer,pop,raceDate,course?course[1]:"",surface,distance,going,String(starts.length),carried,jockey,time,last3,"JRA公式結果テキスト（貼り付け取込）",weather,race?race[1]:"",age,klass,sex,designation,weightCondition,direction,courseLayout,parsedJraPrintRaceLapTimes.join(","),parsedJraPrintRaceLast4F??"",parsedJraPrintRaceLast3F??"",/ブリンカー着用|\bB\b/i.test(joined)?"着用":"",conditionText];
   out.push(row.join("\t"));
  }
  return out.length>1?out.join("\n"):null;
@@ -807,12 +814,13 @@ function parseSingleJraPrintPageToTsv(raw,options={}){
   const sex=/牝［指定］|牝[指定]/.test(text)?"牝馬限定":/牡［指定］|牡[指定]/.test(text)?"牡馬限定":/混合/.test(text)?"混合":"";
   const designation=/［指定］|[（(]指定[）)]/.test(text)?"指定":"";
   const weightCondition=(text.match(/(馬齢|定量|ハンデ)/)||[])[1]||"";
+  const conditionText=extractJraConditionText(text);
   const lapLine=(text.match(/ハロンタイム\s*([^\n]+)/)||[])[1]||"";
   parsedJraPrintRaceLapTimes=(lapLine.match(/\d{1,2}\.\d{1,2}/g)||[]).map(Number);
   const raceLastMatch=text.match(/上り\s*4F\s*(\d{1,2}\.\d)\s*[-－–]\s*3F\s*(\d{1,2}\.\d)/);
   parsedJraPrintRaceLast4F=raceLastMatch?Number(raceLastMatch[1]):null;
   parsedJraPrintRaceLast3F=raceLastMatch?Number(raceLastMatch[2]):null;
-  const headers=["着順","枠","馬番","馬名","性齢","負担重量","騎手名","タイム","着差","コーナー通過順位","推定上り","馬体重","馬体重増減","調教師名","単勝人気","レース日","競馬場","芝ダート","距離","馬場","出走頭数","斤量","騎手","走破タイム","上がり3F","出典","天候","レース番号","年齢条件","クラス","性別条件","指定条件","負担重量条件","回り","コース形態","ラップタイム"];
+  const headers=["着順","枠","馬番","馬名","性齢","負担重量","騎手名","タイム","着差","コーナー通過順位","推定上り","馬体重","馬体重増減","調教師名","単勝人気","レース日","競馬場","芝ダート","距離","馬場","出走頭数","斤量","騎手","走破タイム","上がり3F","出典","天候","レース番号","年齢条件","クラス","性別条件","指定条件","負担重量条件","回り","コース形態","ラップタイム","条件原文"];
   const starts=[];
   ls.forEach((line,i)=>{const m=line.match(/^(?:(\d{1,2})|(中止))\s+枠(\d+)\S*\s+(\d{1,2})(?:\s+(.*))?$/);if(m)starts.push({i,m});});
   const out=[headers.join("\t")],raceDate=dateMatch?dateMatch[1]+"/"+dateMatch[2].padStart(2,"0")+"/"+dateMatch[3].padStart(2,"0"):"";
@@ -841,7 +849,7 @@ function parseSingleJraPrintPageToTsv(raw,options={}){
    const marginToken=(margin.match(/^(アタマ|ハナ|クビ|大差|[０-９\d／/ １-９]+)$/)||[])[0]||margin;
    const body=info?info[2]:"",change=info?info[3]:"",trainer=info?info[4]:"",pop=info?info[5]:"",last=/平均1F/.test(text)?"":(info?info[1]:"");
    const frame=m[3],horseNo=m[4],rank=m[1]||"中止",finishTime=time;
-   const row=[rank,frame,horseNo,name,ageMatch[1]+ageMatch[2],carried,jockey,time,marginToken,corner,last,body,change,trainer,pop,raceDate,course,surface,distance,goingValue,String(starts.length),carried,jockey,finishTime,last,"JRA公式印刷用ページ",weather,raceMatch?raceMatch[1]:"",age,klass,sex,designation,weightCondition,direction,courseLayout,""];
+   const row=[rank,frame,horseNo,name,ageMatch[1]+ageMatch[2],carried,jockey,time,marginToken,corner,last,body,change,trainer,pop,raceDate,course,surface,distance,goingValue,String(starts.length),carried,jockey,finishTime,last,"JRA公式印刷用ページ",weather,raceMatch?raceMatch[1]:"",age,klass,sex,designation,weightCondition,direction,courseLayout,"",conditionText];
    out.push(row.join("\t"));
   }
   if(out.length>1)return out.join("\n");
@@ -980,7 +988,7 @@ function previewPastPerformanceBulk(){
   const lapText=lapIndex>=0?String(firstRow[lapIndex]||""):"";
   const raceLaps=lapText?lapText.split(/[;,]/).map(x=>Number(x.trim())).filter(Number.isFinite):(groups.size===1?parsedRaceLaps:[]);
   const raceNumber=csvNum(get(firstRow,"レース番号"));
-  const raceConditions={ageCondition:get(firstRow,"年齢条件")||null,raceClass:get(firstRow,"クラス")||null,sexCondition:get(firstRow,"性別条件")||null,designation:get(firstRow,"指定条件")||null,weightCondition:get(firstRow,"負担重量条件")||null,courseDirection:get(firstRow,"回り")||null,courseLayout:get(firstRow,"コース形態")||null};
+  const raceConditions={ageCondition:get(firstRow,"年齢条件")||null,raceClass:get(firstRow,"クラス")||null,sexCondition:get(firstRow,"性別条件")||null,designation:get(firstRow,"指定条件")||null,weightCondition:get(firstRow,"負担重量条件")||null,conditionText:get(firstRow,"条件原文")||null,courseDirection:get(firstRow,"回り")||null,courseLayout:get(firstRow,"コース形態")||null};
   return {id:"race-"+raceKey.replace(/[^0-9A-Za-z一-龠ぁ-んァ-ヶ_-]/g,"_"),raceKey,raceDate:normalizeRaceDate(get(firstRow,"レース日")),course:get(firstRow,"競馬場"),raceNumber,distance:csvNum(get(firstRow,"距離")),surface:get(firstRow,"芝ダート")||null,going:get(firstRow,"馬場")||null,weather:get(firstRow,"天候")||null,fieldSize:csvNum(get(firstRow,"出走頭数")),lapTimes:raceLaps,raceLast4F:csvNum(get(firstRow,"レース全体上り4F"))??(groups.size===1?parsedRaceLast4F:null),raceLast3F:csvNum(get(firstRow,"レース全体上り3F"))??(groups.size===1?parsedRaceLast3F:null),...raceConditions,sourceName:get(firstRow,"出典")||"JRA公式結果テキスト（貼り付け取込）",recordedAt:new Date().toISOString()};
  }).filter(r=>r.raceDate&&r.course);
   pastPerformanceBulkRows=rows.slice(1).map((row,i)=>{
@@ -1027,7 +1035,7 @@ function previewPastPerformanceBulk(){
    pastPerformanceBulkRaceRecords.forEach(rr=>{
     const existing=raceRecords.find(x=>x.raceKey===rr.raceKey),label=document.createElement("label");label.style.display="block";label.style.margin="8px 0";
     const check=document.createElement("input");check.type="checkbox";check.checked=true;check.style.marginRight="8px";check.addEventListener("change",()=>{rr.excluded=!check.checked;});
-    const detail=document.createElement("span");detail.textContent=rr.raceDate+" "+rr.course+" "+(rr.raceNumber?rr.raceNumber+"R ":"")+"｜"+(rr.surface||"")+(rr.distance?rr.distance+"m":"")+"｜"+(rr.going||"馬場未記録")+"｜"+(rr.sexCondition||"性別条件未記録")+"｜"+(rr.courseDirection||"回り未記録")+(rr.courseLayout?"・"+rr.courseLayout:"")+"｜"+rr.fieldSize+"頭｜ラップ："+(rr.lapTimes||[]).join(", ")+"｜"+(rr.raceLast4F!=null?"4F "+rr.raceLast4F:"4F未記録")+" "+(rr.raceLast3F!=null?"3F "+rr.raceLast3F:"3F未記録")+(existing?"｜既存情報あり":"｜新規");
+    const detail=document.createElement("span");detail.textContent=rr.raceDate+" "+rr.course+" "+(rr.raceNumber?rr.raceNumber+"R ":"")+"｜"+(rr.surface||"")+(rr.distance?rr.distance+"m":"")+"｜"+(rr.going||"馬場未記録")+"｜条件："+(rr.conditionText||"原文を抽出できません（登録前に確認）")+"｜"+(rr.courseDirection||"回り未記録")+(rr.courseLayout?"・"+rr.courseLayout:"")+"｜"+rr.fieldSize+"頭｜ラップ："+(rr.lapTimes||[]).join(", ")+"｜"+(rr.raceLast4F!=null?"4F "+rr.raceLast4F:"4F未記録")+" "+(rr.raceLast3F!=null?"3F "+rr.raceLast3F:"3F未記録")+(existing?"｜既存情報あり":"｜新規");
     label.append(check,detail);raceBox.appendChild(label);
    });
    raceBox.style.display="block";
@@ -1214,7 +1222,7 @@ function renderPastPerformanceList(){
  status.textContent="過去走データ："+pastPerformances.length+"件（馬ごとの記録）／レース共通情報："+raceRecords.length+"件";
  const dataBoxSummary=document.getElementById("pastDataBoxSummary");if(dataBoxSummary)dataBoxSummary.textContent="データボックス（過去走"+pastPerformances.length+"件・レース共通情報"+raceRecords.length+"件）";
  const storageState=document.getElementById("pastStorageStatus");if(storageState&&appStorageReady)storageState.innerHTML="<b>保存状態：</b>"+(pastPerformances.length||raceRecords.length?"端末内ストレージから読み込み済み":"保存データは0件です。登録済みデータが見つかっていません。")+"<br><span class=\"small\">保存先：このブラウザのIndexedDB／最終読込："+new Date().toLocaleString("ja-JP")+"。別のブラウザ・端末とは共有されません。</span>";
- const raceList=document.getElementById("raceRecordsList");if(raceList)raceList.innerHTML="<div style='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0'><label><input type='checkbox' onchange='toggleRaceDeleteSelection(this.checked)'> 全選択</label><button class='secondary' onclick='deleteSelectedRaceRecords()'>選択したレースを削除</button></div>"+(raceRecords.length?raceRecords.map(r=>"<div class='status'><label><input class='race-delete-check' type='checkbox' value='"+escapeHTML(r.raceKey)+"'> <b>"+escapeHTML(r.raceDate)+" "+escapeHTML(r.course)+" "+escapeHTML(r.raceNumber||"")+"R</b></label>｜"+escapeHTML(r.distance||"")+"m<div class='small'>全体ラップ："+escapeHTML((r.lapTimes||[]).join(", "))+"｜上り4F："+escapeHTML(r.raceLast4F??"未記録")+"秒｜上り3F："+escapeHTML(r.raceLast3F??"未記録")+"秒</div><button class='secondary' onclick='deleteRaceRecord("+JSON.stringify(r.raceKey)+")'>このレースを削除</button></div>").join(""):"レース共通情報はまだ登録されていません。");
+ const raceList=document.getElementById("raceRecordsList");if(raceList)raceList.innerHTML="<div style='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0'><label><input type='checkbox' onchange='toggleRaceDeleteSelection(this.checked)'> 全選択</label><button class='secondary' onclick='deleteSelectedRaceRecords()'>選択したレースを削除</button></div>"+(raceRecords.length?raceRecords.map(r=>"<div class='status'><label><input class='race-delete-check' type='checkbox' value='"+escapeHTML(r.raceKey)+"'> <b>"+escapeHTML(r.raceDate)+" "+escapeHTML(r.course)+" "+escapeHTML(r.raceNumber||"")+"R</b></label>｜"+escapeHTML(r.distance||"")+"m<div class='small'>JRA条件原文："+escapeHTML(r.conditionText||"未記録")+"<br>全体ラップ："+escapeHTML((r.lapTimes||[]).join(", "))+"｜上り4F："+escapeHTML(r.raceLast4F??"未記録")+"秒｜上り3F："+escapeHTML(r.raceLast3F??"未記録")+"秒</div><button class='secondary' onclick='deleteRaceRecord("+JSON.stringify(r.raceKey)+")'>このレースを削除</button></div>").join(""):"レース共通情報はまだ登録されていません。");
  renderClassAbilityRanking();
  renderHorsePastSummary();
 
@@ -1685,9 +1693,9 @@ async function exportRaceRecordsCSV(){
  await storageInitializationPromise;
  if(appStorageInitializationFailed)return;
  await appStorageWriteQueue;
- const headers=["レース日","競馬場","レース番号","芝・ダート","距離(m)","馬場状態","天候","出走頭数","年齢条件","クラス","性別条件","指定条件","負担重量条件","回り","コース形態","全体ラップ(秒)","レース全体上り4F(秒)","レース全体上り3F(秒)","出典","記録日時"];
+ const headers=["レース日","競馬場","レース番号","芝・ダート","距離(m)","馬場状態","天候","出走頭数","年齢条件","クラス","性別条件（内部項目）","指定条件（内部項目）","負担重量条件","条件原文（JRA表記）","回り","コース形態","全体ラップ(秒)","レース全体上り4F(秒)","レース全体上り3F(秒)","出典","記録日時"];
  const rows=[headers];
- raceRecords.forEach(r=>rows.push([r.raceDate,r.course,r.raceNumber,r.surface,r.distance,r.going,r.weather,r.fieldSize,r.ageCondition,r.raceClass,r.sexCondition,r.designation,r.weightCondition,r.courseDirection,r.courseLayout,(r.lapTimes||[]).join(","),r.raceLast4F??"",r.raceLast3F??"",r.sourceName,r.recordedAt]));
+ raceRecords.forEach(r=>rows.push([r.raceDate,r.course,r.raceNumber,r.surface,r.distance,r.going,r.weather,r.fieldSize,r.ageCondition,r.raceClass,r.sexCondition,r.designation,r.weightCondition,r.conditionText||"",r.courseDirection,r.courseLayout,(r.lapTimes||[]).join(","),r.raceLast4F??"",r.raceLast3F??"",r.sourceName,r.recordedAt]));
  const csv="\uFEFF"+rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
  const a=document.createElement("a");a.href=url;a.download="jra_race_records.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);

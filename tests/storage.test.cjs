@@ -651,3 +651,20 @@ test("multi-key writes are refused when IndexedDB is unavailable instead of rely
   assert.equal(h.cache.has("races"), false);
   assert.equal(h.alerts.length, 1);
 });
+
+test("JRA original condition wording is extracted without normalization", () => {
+  const helper = scripts.map(script => {
+    const match = script.match(/function extractJraConditionText\(raw\)\{[\s\S]*?\n\}/);
+    return match ? match[0] : "";
+  }).find(Boolean);
+  assert.ok(helper, "production JRA condition extractor should exist");
+  const context = vm.createContext({ String });
+  vm.runInContext(helper, context);
+  for (const source of [
+    "2歳 未勝利 [指定] 馬齢",
+    "2歳 未勝利 （混合）［指定］ 馬齢",
+    "第43回ホープフルステークス[GⅠ] 2歳 オープン （国際）牡・牝（指定） 馬齢"
+  ]) {
+    assert.equal(context.extractJraConditionText(source), source);
+  }
+});
