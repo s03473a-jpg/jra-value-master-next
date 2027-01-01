@@ -67,7 +67,7 @@ test("rich JRA clipboard paste prefers HTML and preserves table rows and columns
   });
   assert.equal(handled, true);
   assert.equal(prevented, true);
-  assert.equal(target.value, "before2歳\n未勝利\t［指定］\n馬齢\nコース：1,200メートル");
+  assert.equal(target.value, "before-2歳\n未勝利\t［指定］\n馬齢\nコース：1,200メートル");
   assert.equal(dispatched.type, "input");
 });
 
