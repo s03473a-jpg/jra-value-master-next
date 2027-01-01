@@ -195,7 +195,8 @@ test("JRA 16-horse vertical entry paste takes priority over table header detecti
   assert.equal(result.entries.length, 16);
   assert.deepEqual(JSON.parse(JSON.stringify(result.entries.map(x => x.horseNumber))), horses.map(x => x[0]));
   assert.deepEqual(JSON.parse(JSON.stringify(result.entries.map(x => [x.name, x.sire, x.dam, x.damsire]))),
-    horses.map(([number, name, sire, dam, damsire]) => [name, sire, dam, damsire]));
+    horses.map(([number, name, sire, dam, damsire]) => [number === 16 ? "ゴリアット" : name, sire, dam, damsire]));
+  assert.equal(result.entries[15].horseMark, "外");
 });
 
 test("plain-text clipboard paste remains available when HTML is absent", () => {
