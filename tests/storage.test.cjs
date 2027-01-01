@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "handleJraRichPaste", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -69,6 +69,18 @@ test("rich JRA clipboard paste prefers HTML and preserves table rows and columns
   assert.equal(prevented, true);
   assert.equal(target.value, "before-2歳\n未勝利\t［指定］\n馬齢\nコース：1,200メートル");
   assert.equal(dispatched.type, "input");
+
+  const textNode = value => ({ nodeType: 3, nodeValue: value });
+  const element = (tagName, ...childNodes) => ({ nodeType: 1, tagName, childNodes });
+  const tableBody = element("TBODY",
+    element("TR", element("TH", textNode("着順")), element("TH", textNode("馬名"))),
+    element("TR", element("TD", textNode("1")), element("TD", textNode("馬A"))),
+    element("TR", element("TD", textNode("2")), element("TD", textNode("馬B")))
+  );
+  const tableParsed = { body: element("BODY", element("TABLE", tableBody)), querySelectorAll() { return []; } };
+  const tableHarness = vm.createContext({ String, Array, DOMParser: class { parseFromString() { return tableParsed; } } });
+  vm.runInContext(declarations.get("jraClipboardHtmlToText"), tableHarness);
+  assert.equal(tableHarness.jraClipboardHtmlToText("<table>fixture</table>"), "着順\\t馬名\\n1\\t馬A\\n2\\t馬B");
 });
 
 test("plain-text clipboard paste remains available when HTML is absent", () => {
@@ -100,6 +112,47 @@ test("JRA condition extraction preserves all condition lines through weight rule
   for (const [source, expected] of cases) {
     assert.equal(h.extractJraConditionText(source), expected);
   }
+});
+
+
+test("JRA multi-race result paste is split into individual past-performance races", () => {
+  const source = [
+    "2026年12月26日（土曜） 5回中山7日",
+    "天候 曇",
+    "ダート 重",
+    "1レース",
+    "2歳未勝利",
+    "2歳 未勝利 牝［指定］ 馬齢 コース：1,200メートル（ダート・右）",
+    "レース結果 1レース",
+    "ハロンタイム 12.1 - 10.6 - 11.3 - 11.9 - 12.5 - 13.7",
+    "1 枠1白 1 プリンセスロッティ 牝2 55.0 岩田 望来 1:12.1",
+    "38.1 444(0) 伊藤 圭三 7",
+    "2レース",
+    "3歳以上1勝クラス",
+    "3歳以上 1勝クラス （混合）［指定］ 定量 コース：2,200メートル（芝・右 外）",
+    "レース結果 2レース",
+    "ハロンタイム 12.8 - 11.7 - 12.9 - 12.6 - 12.5",
+    "1 枠2黒 4 ジャグアール 牡5 58.0 菅原 明良 2:16.3",
+    "36.8 456(+2) 田中 清隆 3"
+  ].join("\\n");
+  const context = vm.createContext({
+    String, Array, Number, RegExp, Math,
+    parsedJraPrintRaceLapTimes: [], parsedJraPrintRaceLast4F: null, parsedJraPrintRaceLast3F: null
+  });
+  for (const name of ["stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
+    vm.runInContext(declarations.get(name), context);
+  }
+  const result = context.parseJraPrintPageToTsv(source);
+  assert.ok(result, "the JRA result should be converted to a tabular import");
+  const rows = result.split(/\\r?\\n/).map(line => line.split("\\t"));
+  const header = rows[0];
+  const raceIndex = header.indexOf("レース番号");
+  const horseIndex = header.indexOf("馬名");
+  const dateIndex = header.indexOf("レース日");
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.slice(1).map(row => row[raceIndex]), ["1", "2"]);
+  assert.deepEqual(rows.slice(1).map(row => row[horseIndex]), ["プリンセスロッティ", "ジャグアール"]);
+  assert.deepEqual(rows.slice(1).map(row => row[dateIndex]), ["2026/12/26", "2026/12/26"]);
 });
 
 test("all inline JavaScript blocks in the app parse successfully", () => {
