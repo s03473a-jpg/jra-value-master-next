@@ -1629,13 +1629,13 @@ function entryCardRows(){
   // JRA公式の「馬柱」形式：枠・馬番の行から次の枠行までを1頭として読む
   const starts=[];
   lines.forEach((line,i)=>{
-   const row=cells(line),inline=String(row[0]||"").match(/^枠\\s*([1-8])(\\S*)$/);
-   if(inline&&/^\\d{1,2}$/.test(row[1]||"")){
+   const row=cells(line),inline=String(row[0]||"").match(/^枠\s*([1-8])(\S*)$/);
+   if(inline&&/^\d{1,2}$/.test(row[1]||"")){
     starts.push({i,contentStart:i+1,frame:Number(inline[1]),number:Number(row[1])});
     return;
    }
-   const standalone=String(line).match(/^枠\\s*([1-8])(\\S*)$/);
-   if(standalone&&/^\\d{1,2}$/.test(lines[i+1]||"")){
+   const standalone=String(line).match(/^枠\s*([1-8])(\S*)$/);
+   if(standalone&&/^\d{1,2}$/.test(lines[i+1]||"")){
     starts.push({i,contentStart:i+2,frame:Number(standalone[1]),number:Number(lines[i+1])});
    }
   });
