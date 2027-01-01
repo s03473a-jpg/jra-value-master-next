@@ -41,7 +41,7 @@ test("backup memo merge preserves non-empty local values and fills blank local e
 });
 
 test("rich JRA clipboard paste prefers HTML and preserves table rows and columns", () => {
-  const parsed = { body: { innerText: "2歳\\n未勝利\\t［指定］\\n馬齢\\nコース：1,200メートル" }, querySelectorAll() { return { remove() {} }; } };
+  const parsed = { body: { innerText: "2歳\n未勝利\t［指定］\n馬齢\nコース：1,200メートル" }, querySelectorAll() { return { remove() {} }; } };
   const h = vm.createContext({
     String,
     DOMParser: class { parseFromString() { return parsed; } },
@@ -49,7 +49,7 @@ test("rich JRA clipboard paste prefers HTML and preserves table rows and columns
   });
   vm.runInContext(declarations.get("jraClipboardHtmlToText"), h);
   vm.runInContext(declarations.get("handleJraRichPaste"), h);
-  assert.equal(h.jraClipboardHtmlToText("<table><tr><td>fixture</td></tr></table>"), "2歳\\n未勝利\\t［指定］\\n馬齢\\nコース：1,200メートル");
+  assert.equal(h.jraClipboardHtmlToText("<table><tr><td>fixture</td></tr></table>"), "2歳\n未勝利\t［指定］\n馬齢\nコース：1,200メートル");
 
   let prevented = false;
   let dispatched = null;
@@ -67,7 +67,7 @@ test("rich JRA clipboard paste prefers HTML and preserves table rows and columns
   });
   assert.equal(handled, true);
   assert.equal(prevented, true);
-  assert.equal(target.value, "before2歳\\n未勝利\\t［指定］\\n馬齢\\nコース：1,200メートル");
+  assert.equal(target.value, "before2歳\n未勝利\t［指定］\n馬齢\nコース：1,200メートル");
   assert.equal(dispatched.type, "input");
 });
 
