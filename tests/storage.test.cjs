@@ -917,7 +917,7 @@ test("JRA condition extraction keeps conditions joined to the course line", () =
 
 test("JRA race preview displays age and class together without sex or weight qualifiers", () => {
   const helper = scripts.map(script => {
-    const match = script.match(/function formatJraRaceConditionLabel\(ageCondition,raceClass,conditionText\)\{[\\s\\S]*?\\n\}/);
+    const match = script.match(/function formatJraRaceConditionLabel\(ageCondition,raceClass,conditionText\)\{[\s\S]*?\n\}/);
     return match ? match[0] : "";
   }).find(Boolean);
   assert.ok(helper, "production race condition label formatter should exist");
