@@ -754,12 +754,12 @@ function parseJraStandardResultTextToTsv(raw,options={}){
  const weather=(text.match(/天候\s*([^\s　]+)/)||[])[1]||"";
  const goingMatch=text.match(/(?:ダート|芝)\s*(良|稍重|重|不良)/),going=goingMatch?goingMatch[1]:"";
  const ci=text.match(/コース：\s*([\d,]+)\s*メートル\s*（\s*(芝|ダート)(?:\s*・\s*([^）]+))?\s*）/);
- const distance=ci?ci[1].replace(/,/g,""):"",surface=ci?ci[2]:"",directionRaw=ci?ci[3].trim():"",direction=(directionRaw.match(/右|左|直線/)||[])[0]||"",courseLayout=(directionRaw.match(/外|内/)||[])[0]||"";
+ const distance=ci?ci[1].replace(/,/g,""):"",surface=/障害/.test(text.slice(0,text.indexOf("コース：")))? "障害":(ci?ci[2]:""),directionRaw=ci?ci[3].trim():"",direction=(directionRaw.match(/右|左|直線/)||[])[0]||"",courseLayout=(directionRaw.match(/外|内/)||[])[0]||"";
  const age=(text.match(/(?:^|\n)\s*(\d歳(?:以上|以下)?)/)||[])[1]||"";
  const klass=(text.match(/(?:\d歳)?\s*(新馬|未勝利|オープン|\d勝クラス)/)||[])[1]||"";
  const sex=/牝［指定］|牝[指定]/.test(text)?"牝馬限定":/牡［指定］|牡[指定]/.test(text)?"牡馬限定":/混合/.test(text)?"混合":"";
  const designation=/［指定］|[（(]指定[）)]/.test(text)?"指定":"";
- const weightCondition=(text.match(/(馬齢|定量|ハンデ)/)||[])[1]||"";
+ const weightCondition=(text.match(/(馬齢|定量|ハンデ)/)||[])[1]||"";\n const conditionText=extractJraConditionText(text);
  const lapLine=(text.match(/ハロンタイム\s*([^\n]+)/)||[])[1]||"";
  parsedJraPrintRaceLapTimes=(lapLine.match(/\d{1,2}\.\d{1,2}/g)||[]).map(Number);
  const last=text.match(/上り\s*4F\s*(\d{1,2}\.\d)\s*[-－–]\s*3F\s*(\d{1,2}\.\d)/);
