@@ -759,7 +759,8 @@ function parseJraStandardResultTextToTsv(raw,options={}){
  const klass=(text.match(/(?:\d歳)?\s*(新馬|未勝利|オープン|\d勝クラス)/)||[])[1]||"";
  const sex=/牝［指定］|牝[指定]/.test(text)?"牝馬限定":/牡［指定］|牡[指定]/.test(text)?"牡馬限定":/混合/.test(text)?"混合":"";
  const designation=/［指定］|[（(]指定[）)]/.test(text)?"指定":"";
- const weightCondition=(text.match(/(馬齢|定量|ハンデ)/)||[])[1]||"";\n const conditionText=extractJraConditionText(text);
+ const weightCondition=(text.match(/(馬齢|定量|ハンデ)/)||[])[1]||"";
+ const conditionText=extractJraConditionText(text);
  const lapLine=(text.match(/ハロンタイム\s*([^\n]+)/)||[])[1]||"";
  parsedJraPrintRaceLapTimes=(lapLine.match(/\d{1,2}\.\d{1,2}/g)||[]).map(Number);
  const last=text.match(/上り\s*4F\s*(\d{1,2}\.\d)\s*[-－–]\s*3F\s*(\d{1,2}\.\d)/);
@@ -812,7 +813,8 @@ function parseSingleJraPrintPageToTsv(raw,options={}){
   const klass=(text.match(/(\d歳)?\s*(新馬|未勝利|オープン|\d勝クラス)/)||[])[2]||"";
   const sex=/牝［指定］|牝[指定]/.test(text)?"牝馬限定":/牡［指定］|牡[指定]/.test(text)?"牡馬限定":/混合/.test(text)?"混合":"";
   const designation=/［指定］|[（(]指定[）)]/.test(text)?"指定":"";
-  const weightCondition=(text.match(/(馬齢|定量|ハンデ)/)||[])[1]||"";\n  const conditionText=extractJraConditionText(text);
+  const weightCondition=(text.match(/(馬齢|定量|ハンデ)/)||[])[1]||"";
+  const conditionText=extractJraConditionText(text);
   const lapLine=(text.match(/ハロンタイム\s*([^\n]+)/)||[])[1]||"";
   parsedJraPrintRaceLapTimes=(lapLine.match(/\d{1,2}\.\d{1,2}/g)||[]).map(Number);
   const raceLastMatch=text.match(/上り\s*4F\s*(\d{1,2}\.\d)\s*[-－–]\s*3F\s*(\d{1,2}\.\d)/);
