@@ -1479,9 +1479,12 @@ function handleJraRichPaste(event){
  try{plain=clipboard.getData("text/plain")||"";}catch(e){}
  // JRA結果ページは通常テキスト側に行・列境界が既に保たれているため、
  // HTML表の再シリアライズより通常テキストを優先する。
+ const hasJraVerticalHorses=/枠[1-8]\S*\s+\d{1,2}\s*(?:\n|$)/.test(plain)&&/父[：:]/.test(plain)&&/母[：:]/.test(plain);
  const isJraResult=/レース結果/.test(plain)&&/コース：/.test(plain)&&/枠\d+\S*\s+\d{1,2}\s+/.test(plain);
  let text="";
- if(isJraResult)text=plain.replace(/\r\n?/g,"\n").trim();
+ // JRAの出馬表・結果はプレーンテキスト側に馬ごとの境界が保たれる。
+ // HTML側は複雑な表レイアウトが一行に潰れることがあるため、JRA形式ではplainを優先する。
+ if(isJraResult||hasJraVerticalHorses)text=plain.replace(/\r\n?/g,"\n").trim();
  else{
   try{html=clipboard.getData("text/html")||"";}catch(e){}
   if(!html.trim())return false;
