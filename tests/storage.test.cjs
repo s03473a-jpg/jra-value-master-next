@@ -667,4 +667,20 @@ test("JRA original condition wording is extracted without normalization", () => 
   ]) {
     assert.equal(context.extractJraConditionText(source), source);
   }
+  const obstacleSource = [
+    "2026年12月26日（土曜） 5回中山7日",
+    "第149回農林水産省賞典 中山大障害[J･GⅠ]",
+    "障害3歳以上",
+    "",
+    "オープン",
+    "",
+    "（国際）",
+    "",
+    "定量",
+    "コース：4,100メートル（芝）"
+  ].join("\\n");
+  assert.equal(
+    context.extractJraConditionText(obstacleSource),
+    "障害3歳以上 オープン （国際） 定量"
+  );
 });
