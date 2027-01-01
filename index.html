@@ -350,7 +350,7 @@ function updateCourseChangeStatus(){
  box.textContent=prev+"コース → "+current+"コース："+(prev===current?"コース替わりなし":"コース替わりあり。柵位置の違いを考慮して過去成績を比較します。");
 }
 // IndexedDBを主保存先にし、旧localStorageから初回移行する。
-const APP_STORAGE_KEYS=["jraHorsesV1","jraPredictionsV1","jraHistory","jraPastPerformancesV1","jraRaceRecordsV1","jraHorseMemosV1"];
+const APP_STORAGE_KEYS=["jraHorsesV1","jraPredictionsV1","jraHistory","jraPastPerformancesV1","jraRaceRecordsV1","jraHorseMemosV1","jraReferenceRatingSettingsV1"];
 // 旧localStorageの空データ救済は初回移行時だけに限定する。
 const APP_STORAGE_MIGRATION_KEY="__jraStorageMigrationV2";
 const appStorageCache=new Map();
@@ -1687,34 +1687,76 @@ async function deleteHorseUnlocked(index){
  document.getElementById("predictionStatus").textContent="出走馬を変更しました。もう一度計算してください。";
  showHorses();
 }
-// JRA公式の確定可能な過去走から、着順パフォーマンスの参考評価を算出する。
-// 直近5走を新しい順に重みづけし、少数データと評価差を抑えて中立値50へ縮小する。
-// これはクラス差・展開・馬場差を補正した勝率モデルではなく、暫定的な比較指標。
-function calculatePastPerformanceRating(rows){
- const weights=[1,0.85,0.7,0.55,0.4];
+// 参考評価の設定・因子を分離し、馬場・血統などを後から安全に追加できる構成。
+// 現段階で有効なのはJRA公式過去走の着順パフォーマンスのみ。
+// 未取得の因子は0点扱いで補完せず、将来の追加時も取得元と確度を明示する。
+const DEFAULT_REFERENCE_RATING_SETTINGS={
+ version:1,
+ recentRunCount:5,
+ recencyWeights:[1,0.85,0.7,0.55,0.4],
+ neutralScore:50,
+ shrinkage:0.2,
+ factorWeights:{pastPerformance:1,going:0,distance:0,course:0,class:0,pedigree:0}
+};
+function getReferenceRatingSettings(){
+ const saved=loadObject("jraReferenceRatingSettingsV1");
+ const count=Number(saved.recentRunCount);
+ const weights=Array.isArray(saved.recencyWeights)?saved.recencyWeights:[];
+ return {
+  ...DEFAULT_REFERENCE_RATING_SETTINGS,
+  ...saved,
+  recentRunCount:Number.isInteger(count)?Math.max(1,Math.min(10,count)):5,
+  recencyWeights:weights.length?weights.map(Number):DEFAULT_REFERENCE_RATING_SETTINGS.recencyWeights.slice(),
+  factorWeights:{...DEFAULT_REFERENCE_RATING_SETTINGS.factorWeights,...(saved.factorWeights||{})}
+ };
+}
+// 各評価因子は「値・信頼度・根拠データ」を返す拡張ポイント。
+// データ未取得の因子は計算対象に入れない。
+function calculatePastPerformanceRating(rows,settings=DEFAULT_REFERENCE_RATING_SETTINGS){
+ const config={...DEFAULT_REFERENCE_RATING_SETTINGS,...(settings||{})};
+ const weights=Array.isArray(config.recencyWeights)?config.recencyWeights:DEFAULT_REFERENCE_RATING_SETTINGS.recencyWeights;
+ const limit=Math.max(1,Math.min(10,Number(config.recentRunCount)||5));
  const usable=(Array.isArray(rows)?rows:[]).filter(p=>
   p.verificationStatus!=="要確認"&&!(p.qualityNotes||[]).length&&
   Number.isInteger(Number(p.finishPosition))&&Number(p.finishPosition)>0&&
   Number.isInteger(Number(p.fieldSize))&&Number(p.fieldSize)>1&&
   Number(p.finishPosition)<=Number(p.fieldSize)
- ).slice(0,5);
- if(!usable.length)return 50;
+ ).slice(0,limit);
+ const neutral=Number(config.neutralScore)||50;
+ if(!usable.length)return neutral;
  let weightedTotal=0,weightTotal=0;
  usable.forEach((p,index)=>{
-  const weight=weights[index];
+  const weight=Number(weights[index]??weights[weights.length-1]??1);
+  if(!Number.isFinite(weight)||weight<=0)return;
   const performance=(Number(p.fieldSize)-Number(p.finishPosition))/(Number(p.fieldSize)-1)*100;
   weightedTotal+=Math.max(0,Math.min(100,performance))*weight;
   weightTotal+=weight;
  });
+ if(!weightTotal)return neutral;
  const average=weightedTotal/weightTotal;
- const reliability=usable.length/(usable.length+2)*0.2;
- return Number((50+(average-50)*reliability).toFixed(1));
+ const reliability=usable.length/(usable.length+2)*Number(config.shrinkage??0.2);
+ return Number((neutral+(average-neutral)*reliability).toFixed(1));
+}
+function calculateReferenceRating(factors,settings=getReferenceRatingSettings()){
+ const definitions=[
+  {key:"pastPerformance",enabled:true},
+  {key:"going",enabled:false},
+  {key:"distance",enabled:false},
+  {key:"course",enabled:false},
+  {key:"class",enabled:false},
+  {key:"pedigree",enabled:false}
+ ];
+ const available=definitions.filter(item=>item.enabled&&factors?.[item.key]&&Number.isFinite(Number(factors[item.key].score)));
+ const totalWeight=available.reduce((sum,item)=>sum+Math.max(0,Number(settings.factorWeights?.[item.key])||0),0);
+ if(!totalWeight)return Number(settings.neutralScore)||50;
+ const weighted=available.reduce((sum,item)=>sum+Number(factors[item.key].score)*Math.max(0,Number(settings.factorWeights?.[item.key])||0),0);
+ return Number((weighted/totalWeight).toFixed(1));
 }
 function calculate(){
  if(!horses.length){alert("先にJRA公式出馬表を貼り付けてください");return;}
  horses=horses.map(h=>{
   const past=getCanonicalHorsePastRows(h.name);
-  const rating=calculatePastPerformanceRating(past.rows);
+  const rating=calculateReferenceRating({pastPerformance:{score:calculatePastPerformanceRating(past.rows,getReferenceRatingSettings())}},getReferenceRatingSettings());
   return {...h,rating,pastPerformanceCount:past.rows.length};
  });
  const total=horses.reduce((sum,h)=>sum+Math.exp(h.rating/15),0);
