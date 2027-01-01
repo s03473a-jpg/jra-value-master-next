@@ -83,6 +83,26 @@ test("rich JRA clipboard paste prefers HTML and preserves table rows and columns
   assert.equal(tableHarness.jraClipboardHtmlToText("<table>fixture</table>"), "着順\t馬名\n1\t馬A\n2\t馬B");
 });
 
+test("JRA result clipboard paste prefers plain text over rich HTML", () => {
+  const h = vm.createContext({
+    String,
+    DOMParser: class { parseFromString() { return { body: { innerText: "HTML converted result" }, querySelectorAll() {} }; } }
+  });
+  vm.runInContext(declarations.get("jraClipboardHtmlToText"), h);
+  vm.runInContext(declarations.get("handleJraRichPaste"), h);
+  const plain = "2026年12月26日（土曜） 5回中山7日\nレース結果 1レース\nコース：1,200メートル（ダート・右）\n1 枠1白 1 テストホース 牡3 56.0 騎手名 1:12.1";
+  const target = { value: "", selectionStart: 0, selectionEnd: 0, setRangeText(value) { this.value = value; } };
+  let prevented = false;
+  const handled = h.handleJraRichPaste({
+    target,
+    clipboardData: { getData(type) { return type === "text/html" ? "<table>rich</table>" : type === "text/plain" ? plain : ""; } },
+    preventDefault() { prevented = true; }
+  });
+  assert.equal(handled, true);
+  assert.equal(prevented, true);
+  assert.equal(target.value, plain);
+});
+
 test("plain-text clipboard paste remains available when HTML is absent", () => {
   const h = vm.createContext({ String });
   vm.runInContext(declarations.get("handleJraRichPaste"), h);
@@ -153,6 +173,76 @@ test("JRA multi-race result paste is split into individual past-performance race
   assert.deepEqual(rows.slice(1).map(row => row[raceIndex]), ["1", "2"]);
   assert.deepEqual(rows.slice(1).map(row => row[horseIndex]), ["プリンセスロッティ", "ジャグアール"]);
   assert.deepEqual(rows.slice(1).map(row => row[dateIndex]), ["2026/12/26", "2026/12/26"]);
+});
+
+test("JRA obstacle result without a ハロンタイム line is still parsed", () => {
+  const source = [
+    "2026年12月26日（土曜） 5回中山7日",
+    "天候 曇",
+    "芝 稍重",
+    "10レース",
+    "第149回農林水産省賞典 中山大障害J･GⅠ",
+    "障害3歳以上 オープン （国際） 定量 コース：4,100メートル（芝）",
+    "レース結果 10レース",
+    "着順 枠 馬番 馬名 性齢 負担重量 騎手名 タイム 着差 コーナー通過順位 平均1F 馬体重 調教師名 単勝人気",
+    "1 枠7橙 8 スマイルスルー せん6 63.0 小牧 加矢太 4:55.8",
+    "14.4 520(+4) 斉藤 崇史 3",
+    "タイム",
+    "上り 1マイル 1分 50秒 3 4F 54.9 - 3F 41.3"
+  ].join("\n");
+  const context = vm.createContext({
+    String, Array, Number, RegExp, Math,
+    parsedJraPrintRaceLapTimes: [], parsedJraPrintRaceLast4F: null, parsedJraPrintRaceLast3F: null
+  });
+  for (const name of ["stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
+    vm.runInContext(declarations.get(name), context);
+  }
+  const result = context.parseJraPrintPageToTsv(source);
+  assert.ok(result, "obstacle result should produce tabular data without ハロンタイム");
+  const rows = result.split(/\r?\n/).map(line => line.split("\t"));
+  const header = rows[0];
+  assert.equal(rows[1][header.indexOf("レース番号")], "10");
+  assert.equal(rows[1][header.indexOf("馬名")], "スマイルスルー");
+  assert.equal(rows[1][header.indexOf("芝ダート")], "障害");
+  assert.equal(rows[1][header.indexOf("調教師名")], "斉藤 崇史");
+  assert.equal(rows[1][header.indexOf("単勝人気")], "3");
+});
+
+test("JRA result parser has no fixed 190-horse row limit", () => {
+  const horseRows = Array.from({ length: 200 }, (_, index) => {
+    const n = index + 1;
+    const frame = ((n - 1) % 8) + 1;
+    const horseNo = ((n - 1) % 18) + 1;
+    const rank = ((n - 1) % 18) + 1;
+    return rank + " 枠" + frame + "白 " + horseNo + " テストホース" + String(n).padStart(3, "0") +
+      " 牡3 56.0 騎手名 1:12.1 38.1 444(0) 調教師名 1";
+  });
+  const source = [
+    "2026年12月26日（土曜） 5回中山7日",
+    "天候 曇",
+    "ダート 重",
+    "1レース",
+    "2歳未勝利",
+    "2歳 未勝利 牝［指定］ 馬齢 コース：1,200メートル（ダート・右）",
+    "レース結果 1レース",
+    "ハロンタイム 12.1 - 10.6 - 11.3 - 11.9 - 12.5 - 13.7",
+    ...horseRows
+  ].join("\n");
+  const context = vm.createContext({
+    String, Array, Number, RegExp, Math,
+    parsedJraPrintRaceLapTimes: [], parsedJraPrintRaceLast4F: null, parsedJraPrintRaceLast3F: null
+  });
+  for (const name of ["stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
+    vm.runInContext(declarations.get(name), context);
+  }
+  const result = context.parseJraPrintPageToTsv(source);
+  assert.ok(result, "200-row JRA result should be converted");
+  const rows = result.split(/\r?\n/);
+  assert.equal(rows.length - 1, 200, "all 200 horse rows should be retained");
+  const header = rows[0].split("\t");
+  const horseIndex = header.indexOf("馬名");
+  assert.equal(rows[1].split("\t")[horseIndex], "テストホース001");
+  assert.equal(rows[200].split("\t")[horseIndex], "テストホース200");
 });
 
 test("all inline JavaScript blocks in the app parse successfully", () => {
