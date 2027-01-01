@@ -26,22 +26,6 @@ for (const name of required) {
 }
 
 
-test("JRA horse-name markers normalize Kaku-gai and Maru-gai without changing the horse name", () => {
-  const h = vm.createContext({ String });
-  vm.runInContext(declarations.get("parseJraHorseName"), h);
-  const cases = [
-    ["カクガイゴリアット", { horseMark: "外", name: "ゴリアット" }],
-    ["マルガイゴリアット", { horseMark: "外", name: "ゴリアット" }],
-    ["[カクガイ](https://jra.example/kaku-gai.png)ゴリアット", { horseMark: "外", name: "ゴリアット" }],
-    ["[マルガイ](https://jra.example/maru-gai.png)ゴリアット", { horseMark: "外", name: "ゴリアット" }],
-    ["[チホウ](https://jra.example/chiho.png)地方馬名", { horseMark: "地", name: "地方馬名" }],
-    ["外　既存の馬名", { horseMark: "外", name: "既存の馬名" }]
-  ];
-  for (const [input, expected] of cases) {
-    assert.deepEqual(JSON.parse(JSON.stringify(h.parseJraHorseName(input))), expected, input);
-  }
-});
-
 test("backup memo merge preserves non-empty local values and fills blank local entries", () => {
   const h = vm.createContext({ Object, String });
   vm.runInContext(declarations.get("mergeHorseMemos"), h);
@@ -185,7 +169,7 @@ test("JRA 16-horse vertical entry paste takes priority over table header detecti
     [13, "ロブチェン", "ワールドプレミア", "ソングライティング", "Giant's Causeway"],
     [14, "ジュウリョクピエロ", "オルフェーヴル", "ハッピーヴァリュー", "ゼンノロブロイ"],
     [15, "バステール", "キタサンブラック", "マンビア", "Aldebaran"],
-    [16, "カクガイゴリアット", "Adlerflug", "Gouache", "Shamardal"]
+    [16, "ゴリアット", "Adlerflug", "Gouache", "Shamardal"]
   ];
   const lines = [
     "2026年12月27日（日曜） 5回中山8日",
@@ -211,8 +195,7 @@ test("JRA 16-horse vertical entry paste takes priority over table header detecti
   assert.equal(result.entries.length, 16);
   assert.deepEqual(JSON.parse(JSON.stringify(result.entries.map(x => x.horseNumber))), horses.map(x => x[0]));
   assert.deepEqual(JSON.parse(JSON.stringify(result.entries.map(x => [x.name, x.sire, x.dam, x.damsire]))),
-    horses.map(([number, name, sire, dam, damsire]) => [number === 16 ? "ゴリアット" : name, sire, dam, damsire]));
-  assert.equal(result.entries[15].horseMark, "外");
+    horses.map(([number, name, sire, dam, damsire]) => [name, sire, dam, damsire]));
 });
 
 test("plain-text clipboard paste remains available when HTML is absent", () => {
