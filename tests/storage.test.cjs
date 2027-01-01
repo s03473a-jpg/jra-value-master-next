@@ -1055,3 +1055,42 @@ test("JRA entry pedigree extraction reads sire, dam, and damsire without guessin
   assert.match(html, /sire:h\.sire\|\|existingHorse\.sire/);
   assert.match(html, /dam:h\.dam\|\|existingHorse\.dam/);
 });
+
+
+test("JRA vertical entry parser accepts frame and horse number on separate lines", () => {
+  const source = [
+    "2026年12月27日（日曜） 5回中山8日\\t発走時刻：15時40分",
+    "11レース",
+    "第71回有馬記念GⅠ",
+    "枠\\t馬番\\t馬名 / 単勝オッズ(人気)",
+    "枠1白",
+    "1",
+    "クロワデュノール",
+    "父：キタサンブラック",
+    "母：ライジングクロス",
+    "(母の父：Cape Cross)",
+    "牡4/青鹿",
+    "58.0kg",
+    "C.デムーロ",
+    "枠1白",
+    "2",
+    "ブリンカー着用",
+    "ダノンデサイル",
+    "父：エピファネイア",
+    "母：トップデサイル",
+    "(母の父：Congrats)",
+    "牡5/栗",
+    "58.0kg",
+    "戸崎 圭太"
+  ].join("\\n");
+  const h = vm.createContext({ String, Array, Number, RegExp, Math });
+  h.document = { getElementById(id) { return id === "entryCardText" ? { value: source } : null; } };
+  vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
+  vm.runInContext(declarations.get("entryCardRows"), h);
+  const result = h.entryCardRows();
+  assert.equal(result.error, undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.entries.map(x => [x.frameNumber, x.horseNumber, x.name, x.sire, x.dam, x.damsire]))), [
+    [1, 1, "クロワデュノール", "キタサンブラック", "ライジングクロス", "Cape Cross"],
+    [1, 2, "ダノンデサイル", "エピファネイア", "トップデサイル", "Congrats"]
+  ]);
+});
