@@ -1546,8 +1546,8 @@ function extractJraPedigreeFromBlock(block){
    }
    if(value)values[key]=clean(value);
   }
-  const inline=lines[i].match(/(?:^|[\t\s　(（])(母の父|母父|父|母)[：:：\s　]+([^\t\n]+)/);
-  if(inline){
+  const inlinePattern=/(?:^|[\t\s　(（])(母の父|母父|父|母)[：:：\s　]+([^\t\n]+)/g;
+  for(const inline of lines[i].matchAll(inlinePattern)){
    const key=inline[1]==="父"?"sire":inline[1]==="母"?"dam":"damsire";
    const value=clean(inline[2]);
    if(value&&!values[key])values[key]=value;
