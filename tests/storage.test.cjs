@@ -952,6 +952,8 @@ test("past-performance rating is neutral without eligible runs and shrinks small
   assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 10, fieldSize: 10 }]), 46.7);
   assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 0, fieldSize: 10 }]), 50);
   assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 1, fieldSize: 1 }]), 50);
+  assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 1, fieldSize: 10, verificationStatus: "要確認" }]), 50);
+  assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 1, fieldSize: 10, qualityNotes: ["着順要確認"] }]), 50);
 });
 
 test("win probability uses JRA official past-performance ratings and remains normalized", () => {
