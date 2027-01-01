@@ -765,29 +765,10 @@ function applyPastBulkTableEdits(){
 let parsedJraPrintRaceLapTimes=[];
 let parsedJraPrintRaceLast4F=null,parsedJraPrintRaceLast3F=null;
 function parseJraHorseName(value){
- let name=String(value||"").replace(/ブリンカー着用/g,"").replace(/\s*B$/i,"").trim();
- let horseMark="";
- // JRA公式ページでは「カクガイ」が文字ではなく画像リンクとして馬名の直前に入る。
- // Markdown形式の貼り付けでも画像リンク名・URLから意味を取り出し、馬名から分離する。
- const linkedMark=name.match(/^\*{0,2}\s*\[(カクガイ|マルガイ|チホウ|地方)\]\(([^)]+)\)/u);
- if(linkedMark){
-  const imageUrl=linkedMark[2].toLowerCase();
-  if(/^(?:カクガイ|マルガイ)$/.test(linkedMark[1])||/(?:kaku|maru)[-_]?gai\.png/.test(imageUrl))horseMark="外";
-  else if(/chiho|chihou|chihou\.png/.test(imageUrl)||linkedMark[1]==="チホウ"||linkedMark[1]==="地方")horseMark="地";
-  name=name.slice(linkedMark[0].length).replace(/^\*+|\*+$/g,"").trim();
- }
- // Ctrl+C で画像の代替テキストだけが残る場合は「カクガイゴリアット」
- // のように連結されるため、先頭の区分名を馬名から分離する。
- const textMark=name.match(/^(カクガイ|マルガイ)(?=.+)/u);
- if(textMark){
-  horseMark="外";
-  name=name.slice(textMark[0].length).trim();
- }
- const match=name.match(/^[\s　]*[〇○◯◎●◉□■◇◆]?[\s　]*(外|地)(?=[\s　]|$)/u);
- if(match){horseMark=match[1];name=name.slice(match[0].length).trim();}
- return {horseMark,name};
+ const name=String(value||"").replace(/ブリンカー着用/g,"").replace(/\s*B$/i,"").trim();
+ return {name};
 }
-// Backward-compatible name-only helper used by the JRA result import parser and storage tests.
+// Name-only helper used by the JRA result import parser and storage tests.
 function stripJraHorseMark(value){return parseJraHorseName(value).name;}
 function normalizeJraSexAge(value){
  return String(value||"").replace(/^(?:せん|セン|ｾﾝ|セ)(?=\d)/u,"セ");
@@ -1683,16 +1664,13 @@ function entryCardRows(){
   }else{
    for(let n=0;n<starts.length;n++){
     const st=starts[n],block=lines.slice(st.contentStart??st.i+1,starts[n+1]?.i??lines.length);
-    let nameIndex=0,horseMark="";
+    let nameIndex=0;
     while(nameIndex<block.length){
      const line=String(block[nameIndex]||"").trim();
-     const markLine=line.match(/^[〇○◯◎●◉□■◇◆]?[\s　]*(外|地)$/u);
-     if(markLine){horseMark=markLine[1];nameIndex++;continue;}
      if(/^(ブリンカー着用|勝負服の画像)$/.test(line)||/^\d{1,2}番?$/.test(line)){nameIndex++;continue;}
      break;
     }
     const parsedName=parseJraHorseName(block[nameIndex]||"");
-    if(parsedName.horseMark)horseMark=parsedName.horseMark;
     const name=parsedName.name;
     if(!name||/^(取消|除外|競走中止)$/.test(name))continue;
     const sexIndex=block.findIndex(x=>/^(?:牡|牝|セ|せん|セン|ｾﾝ)\d+(?:\/|・)/u.test(x));
@@ -1707,11 +1685,9 @@ function entryCardRows(){
    }
   }
  }
- // 読み取り形式ごとの処理漏れを防ぐため、全形式の解析完了後に馬名と区分を統一する。
+ // 読み取り形式ごとの処理漏れを防ぐため、全形式の解析完了後に馬名表記を統一する。
  for(const horse of entries){
-  const normalizedName=parseJraHorseName(horse.name||"");
-  horse.name=normalizedName.name.replace(/\\s+/g," ").trim();
-  if(normalizedName.horseMark)horse.horseMark=normalizedName.horseMark;
+  horse.name=parseJraHorseName(horse.name||"").name.replace(/\\s+/g," ").trim();
  }
  if(!entries.length)return {error:"出走馬の行を読み取れませんでした。馬番・馬名を含むJRA公式出馬表を貼り付けてください。"};
  const unique=new Set();for(const h of entries){if(unique.has(h.horseNumber))return {error:"馬番 "+h.horseNumber+" が重複しています。貼り付け内容を確認してください。"};unique.add(h.horseNumber);}
