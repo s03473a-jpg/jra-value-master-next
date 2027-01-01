@@ -792,7 +792,7 @@ function parseJraStandardResultTextToTsv(raw,options={}){
  const weather=(text.match(/天候\s*([^\s　]+)/)||[])[1]||"";
  const goingMatch=text.match(/(?:ダート|芝)\s*(良|稍重|重|不良)/),going=goingMatch?goingMatch[1]:"";
  const ci=text.match(/コース：\s*([\d,]+)\s*メートル\s*（\s*(芝|ダート)(?:\s*・\s*([^）]+))?\s*）/);
- const distance=ci?ci[1].replace(/,/g,""):"",surface=/障害/.test(text.slice(0,text.indexOf("コース：")))? "障害":(ci?ci[2]:""),directionRaw=ci?ci[3].trim():"",direction=(directionRaw.match(/右|左|直線/)||[])[0]||"",courseLayout=(directionRaw.match(/外|内/)||[])[0]||"";
+ const distance=ci?ci[1].replace(/,/g,""):"",surface=/障害/.test(text.slice(0,text.indexOf("コース：")))? "障害":(ci?ci[2]:""),directionRaw=ci&&ci[3]?ci[3].trim():"",direction=(directionRaw.match(/右|左|直線/)||[])[0]||"",courseLayout=(directionRaw.match(/外|内/)||[])[0]||"";
  const conditionText=extractJraConditionText(text);
  const normalizedCondition=conditionText.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));
  const age=(normalizedCondition.match(/((?:障害)?\d歳(?:以上|以下)?)/)||[])[1]||"";
