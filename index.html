@@ -784,7 +784,7 @@ function parseJraStandardResultTextToTsv(raw,options={}){
    if(decimals.length){const dm=decimals[decimals.length-1];last3=dm[1];const beforeLast=beforeBody.slice(0,dm.index).trim();const nums=beforeLast.match(/(?:^|\s)(\d{1,2}(?:\s+\d{1,2}){1,3})$/);if(nums){corner=nums[1].trim().replace(/\s+/g,"-");margin=beforeLast.slice(0,nums.index).trim();}else margin=beforeLast;}else margin=beforeBody;
    let afterBody=joined.slice(bodyMatch.index+bodyMatch[0].length).split(/ハロンタイム|上り\s*4F|コーナー通過順位|払戻金/)[0].trim();if(options.allowTrailingText){afterBody=afterBody.replace(/(?:\s+タイム)+\s*$/,"").trim().replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));}const pm=afterBody.match(/^(.*?)\s+(\d{1,2})$/);if(pm){trainer=clean(pm[1]);pop=pm[2];}else if(options.allowTrailingText){const tail=afterBody.match(/(?:^|\s)([^\d]+?)\s+(\d{1,2})\s*$/);if(tail){trainer=clean(tail[1]);pop=tail[2];}}
   }else{const after=joined.slice(joined.indexOf(time)+time.length).trim();margin=after.replace(/\b\d{1,2}(?:\s+\d{1,2}){1,3}\s*$/,"").trim();}
-  const row=[m[1],m[2],m[3],name,sexAge,carried,jockey,time,margin,corner,last3,body,change,trainer,pop,raceDate,course?course[1]:"",surface,distance,going,String(starts.length),carried,jockey,time,last3,"JRA公式結果テキスト（貼り付け取込）",weather,race?race[1]:"",age,klass,sex,designation,weightCondition,direction,courseLayout,parsedJraPrintRaceLapTimes.join(","),parsedJraPrintRaceLast4F??"",parsedJraPrintRaceLast3F??"",/ブリンカー着用|\bB\b/i.test(joined)?"着用":""];
+  const row=[m[1],m[2],m[3],name,sexAge,carried,jockey,time,margin,corner,last3,body,change,trainer,pop,raceDate,course?course[1]:"",surface,distance,going,String(starts.length),carried,jockey,time,last3,"JRA公式結果テキスト（貼り付け取込）",weather,race?race[1]:"",age,klass,sex,designation,weightCondition,direction,courseLayout,parsedJraPrintRaceLapTimes.join(","),parsedJraPrintRaceLast4F??"",parsedJraPrintRaceLast3F??"",/ブリンカー着用|\bB\b/i.test(joined)?"着用":"",conditionText];
   out.push(row.join("\t"));
  }
  return out.length>1?out.join("\n"):null;
@@ -812,7 +812,7 @@ function parseSingleJraPrintPageToTsv(raw,options={}){
   const klass=(text.match(/(\d歳)?\s*(新馬|未勝利|オープン|\d勝クラス)/)||[])[2]||"";
   const sex=/牝［指定］|牝[指定]/.test(text)?"牝馬限定":/牡［指定］|牡[指定]/.test(text)?"牡馬限定":/混合/.test(text)?"混合":"";
   const designation=/［指定］|[（(]指定[）)]/.test(text)?"指定":"";
-  const weightCondition=(text.match(/(馬齢|定量|ハンデ)/)||[])[1]||"";
+  const weightCondition=(text.match(/(馬齢|定量|ハンデ)/)||[])[1]||"";\n  const conditionText=extractJraConditionText(text);
   const lapLine=(text.match(/ハロンタイム\s*([^\n]+)/)||[])[1]||"";
   parsedJraPrintRaceLapTimes=(lapLine.match(/\d{1,2}\.\d{1,2}/g)||[]).map(Number);
   const raceLastMatch=text.match(/上り\s*4F\s*(\d{1,2}\.\d)\s*[-－–]\s*3F\s*(\d{1,2}\.\d)/);
