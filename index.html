@@ -765,14 +765,14 @@ function applyPastBulkTableEdits(){
 let parsedJraPrintRaceLapTimes=[];
 let parsedJraPrintRaceLast4F=null,parsedJraPrintRaceLast3F=null;
 function parseJraHorseName(value){
- let name=String(value||"").replace(/ブリンカー着用/g,"").replace(/\\s*B$/i,"").trim();
+ let name=String(value||"").replace(/ブリンカー着用/g,"").replace(/\s*B$/i,"").trim();
  let horseMark="";
- const match=name.match(/^[\\s　]*[〇○◯◎●◉□■◇◆]?[\\s　]*(外|地)(?=[\\s　]|$)/u);
+ const match=name.match(/^[\s　]*[〇○◯◎●◉□■◇◆]?[\s　]*(外|地)(?=[\s　]|$)/u);
  if(match){horseMark=match[1];name=name.slice(match[0].length).trim();}
  return {horseMark,name};
 }
 function normalizeJraSexAge(value){
- return String(value||"").replace(/^(?:せん|セン|ｾﾝ|セ)(?=\\d)/u,"セ");
+ return String(value||"").replace(/^(?:せん|セン|ｾﾝ|セ)(?=\d)/u,"セ");
 }
 function extractJraConditionText(raw){
  const source=String(raw||"").replace(/\*\*/g,"").replace(/<br\s*\/?\s*>/gi,"\n");
@@ -1666,11 +1666,11 @@ function entryCardRows(){
    for(let n=0;n<starts.length;n++){
     const st=starts[n],block=lines.slice(st.contentStart??st.i+1,starts[n+1]?.i??lines.length);
     let nameIndex=0;
-    while(nameIndex<block.length&&(/^(ブリンカー着用|勝負服の画像)$/.test(block[nameIndex])||/^\\d{1,2}番?$/.test(block[nameIndex])))nameIndex++;
+    while(nameIndex<block.length&&(/^(ブリンカー着用|勝負服の画像)$/.test(block[nameIndex])||/^\d{1,2}番?$/.test(block[nameIndex])))nameIndex++;
     const parsedName=parseJraHorseName(block[nameIndex]||"");
     const name=parsedName.name;
     if(!name||/^(取消|除外|競走中止)$/.test(name))continue;
-    const sexIndex=block.findIndex(x=>/^(?:牡|牝|セ|せん|セン|ｾﾝ)\\d+(?:\\/|・)/u.test(x));
+    const sexIndex=block.findIndex(x=>/^(?:牡|牝|セ|せん|セン|ｾﾝ)\d+(?:\/|・)/u.test(x));
     let carriedWeight=null,jockey="";
     if(sexIndex>=0){
      for(let i=sexIndex+1;i<Math.min(block.length,sexIndex+5);i++){
@@ -1678,7 +1678,7 @@ function entryCardRows(){
       if(wm){carriedWeight=Number(wm[1]);jockey=block[i+1]||"";break;}
      }
     }
-    entries.push({name:name.replace(/\\s+/g," ").trim(),horseMark:parsedName.horseMark,horseNumber:st.number,frameNumber:st.frame,sexAge:sexIndex>=0?normalizeJraSexAge(block[sexIndex]):"",carriedWeight,jockey,odds:parseOdds(block.join(" ")),...extractJraPedigreeFromBlock(block)});
+    entries.push({name:name.replace(/\s+/g," ").trim(),horseMark:parsedName.horseMark,horseNumber:st.number,frameNumber:st.frame,sexAge:sexIndex>=0?normalizeJraSexAge(block[sexIndex]):"",carriedWeight,jockey,odds:parseOdds(block.join(" ")),...extractJraPedigreeFromBlock(block)});
    }
   }
  }
