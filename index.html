@@ -194,6 +194,22 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 
 
 
+<details class="card" id="pastDataMenuSection">
+<summary><strong>過去走データ <span id="pastDataMenuCount" class="small">0件</span></strong></summary>
+<div style="margin-top:12px">
+<div class="small">登録済みの過去走データを一覧で確認・編集・削除できます。CSV保存にも対応しています。</div>
+<button type="button" onclick="openDataPage('past')">過去走データを開く</button>
+</div>
+</details>
+
+<details class="card" id="raceDataMenuSection">
+<summary><strong>レース共通情報 <span id="raceDataMenuCount" class="small">0件</span></strong></summary>
+<div style="margin-top:12px">
+<div class="small">登録済みレースの条件・馬場・ラップなどの共通情報を一覧で確認できます。</div>
+<button type="button" onclick="openDataPage('race')">レース共通情報を開く</button>
+</div>
+</details>
+
 <details class="card" id="entryPredictionSection">
 <summary><strong>出走馬一覧・期待値予測</strong></summary>
 <div style="margin-top:12px">
@@ -1321,6 +1337,8 @@ function renderPastPerformanceList(){
  const raceBoxSummary=document.getElementById("raceDataBoxSummary");if(raceBoxSummary)raceBoxSummary.textContent="レース共通情報："+raceRecords.length+"件";
  const pastPageCount=document.getElementById("pastDataPageCount");if(pastPageCount)pastPageCount.textContent=pastPerformances.length+"件";
  const racePageCount=document.getElementById("raceDataPageCount");if(racePageCount)racePageCount.textContent=raceRecords.length+"件";
+ const pastMenuCount=document.getElementById("pastDataMenuCount");if(pastMenuCount)pastMenuCount.textContent=pastPerformances.length+"件";
+ const raceMenuCount=document.getElementById("raceDataMenuCount");if(raceMenuCount)raceMenuCount.textContent=raceRecords.length+"件";
  const storageState=document.getElementById("pastStorageStatus");if(storageState&&appStorageReady)storageState.innerHTML="<b>保存状態：</b>"+(pastPerformances.length||raceRecords.length?"端末内ストレージから読み込み済み":"保存データは0件です。登録済みデータが見つかっていません。")+"<br><span class=\"small\">保存先：このブラウザのIndexedDB／最終読込："+new Date().toLocaleString("ja-JP")+"。別のブラウザ・端末とは共有されません。</span>";
  const raceList=document.getElementById("raceRecordsList");if(raceList)raceList.innerHTML="<div style='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0'><label><input type='checkbox' onchange='toggleRaceDeleteSelection(this.checked)'> 全選択</label><button class='secondary' onclick='deleteSelectedRaceRecords()'>選択したレースを削除</button></div>"+(raceRecords.length?raceRecords.map(r=>"<div class='status'><label><input class='race-delete-check' type='checkbox' value='"+escapeHTML(r.raceKey)+"'> <b>"+escapeHTML(r.raceDate)+" "+escapeHTML(r.course)+" "+escapeHTML(r.raceNumber||"")+"R</b></label>｜"+escapeHTML(r.distance||"")+"m<div class='small'>JRA条件原文："+escapeHTML(r.conditionText||"未記録")+"<br>全体ラップ："+escapeHTML((r.lapTimes||[]).join(", "))+"｜上り4F："+escapeHTML(r.raceLast4F??"未記録")+"秒｜上り3F："+escapeHTML(r.raceLast3F??"未記録")+"秒</div><button class='secondary' onclick='deleteRaceRecord("+JSON.stringify(r.raceKey)+")'>このレースを削除</button></div>").join(""):"レース共通情報はまだ登録されていません。");
  renderClassAbilityRanking();
