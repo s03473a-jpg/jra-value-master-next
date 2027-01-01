@@ -80,7 +80,7 @@ test("rich JRA clipboard paste prefers HTML and preserves table rows and columns
   const tableParsed = { body: element("BODY", element("TABLE", tableBody)), querySelectorAll() { return []; } };
   const tableHarness = vm.createContext({ String, Array, DOMParser: class { parseFromString() { return tableParsed; } } });
   vm.runInContext(declarations.get("jraClipboardHtmlToText"), tableHarness);
-  assert.equal(tableHarness.jraClipboardHtmlToText("<table>fixture</table>"), "着順\\t馬名\\n1\\t馬A\\n2\\t馬B");
+  assert.equal(tableHarness.jraClipboardHtmlToText("<table>fixture</table>"), "着順\t馬名\n1\t馬A\n2\t馬B");
 });
 
 test("plain-text clipboard paste remains available when HTML is absent", () => {
@@ -134,7 +134,7 @@ test("JRA multi-race result paste is split into individual past-performance race
     "ハロンタイム 12.8 - 11.7 - 12.9 - 12.6 - 12.5",
     "1 枠2黒 4 ジャグアール 牡5 58.0 菅原 明良 2:16.3",
     "36.8 456(+2) 田中 清隆 3"
-  ].join("\\n");
+  ].join("\n");
   const context = vm.createContext({
     String, Array, Number, RegExp, Math,
     parsedJraPrintRaceLapTimes: [], parsedJraPrintRaceLast4F: null, parsedJraPrintRaceLast3F: null
@@ -144,7 +144,7 @@ test("JRA multi-race result paste is split into individual past-performance race
   }
   const result = context.parseJraPrintPageToTsv(source);
   assert.ok(result, "the JRA result should be converted to a tabular import");
-  const rows = result.split(/\\r?\\n/).map(line => line.split("\\t"));
+  const rows = result.split(/\r?\n/).map(line => line.split("\t"));
   const header = rows[0];
   const raceIndex = header.indexOf("レース番号");
   const horseIndex = header.indexOf("馬名");
