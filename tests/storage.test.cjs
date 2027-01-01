@@ -152,6 +152,52 @@ test("JRA entry clipboard paste prefers structured plain text over flattened HTM
   ]);
 });
 
+test("JRA 16-horse vertical entry paste takes priority over table header detection", () => {
+  const horses = [
+    [1, "クロワデュノール", "キタサンブラック", "ライジングクロス", "Cape Cross"],
+    [2, "ダノンデサイル", "エピファネイア", "トップデサイル", "Congrats"],
+    [3, "エコロディノス", "キタサンブラック", "ミスティックリップス", "Generous"],
+    [4, "アドマイヤテラ", "レイデオロ", "アドマイヤミヤビ", "ハーツクライ"],
+    [5, "ファミリータイム", "リアルスティール", "プリオバーン", "Galileo"],
+    [6, "ヴェルテンベルク", "キタサンブラック", "マルカアイチャン", "フレンチデピュティ"],
+    [7, "コスモキュランダ", "アルアイン", "サザンスピード", "Southern Image"],
+    [8, "メイショウタバル", "ゴールドシップ", "メイショウツバクロ", "フレンチデピュティ"],
+    [9, "スティンガーグラス", "キズナ", "ライフフォーセール", "Not For Sale"],
+    [10, "マスカレードボール", "ドゥラメンテ", "マスクオフ", "ディープインパクト"],
+    [11, "レガレイラ", "スワーヴリチャード", "ロカ", "ハービンジャー"],
+    [12, "ヘデントール", "ルーラーシップ", "コルコバード", "ステイゴールド"],
+    [13, "ロブチェン", "ワールドプレミア", "ソングライティング", "Giant's Causeway"],
+    [14, "ジュウリョクピエロ", "オルフェーヴル", "ハッピーヴァリュー", "ゼンノロブロイ"],
+    [15, "バステール", "キタサンブラック", "マンビア", "Aldebaran"],
+    [16, "カクガイゴリアット", "Adlerflug", "Gouache", "Shamardal"]
+  ];
+  const lines = [
+    "2026年12月27日（日曜） 5回中山8日",
+    "発走時刻：15時40分",
+    "11レース",
+    "第71回有馬記念GⅠ",
+    "枠\t馬番\t馬名\t性齢\t斤量\t騎手"
+  ];
+  for (const [number, name, sire, dam, damsire] of horses) {
+    const frame = Math.ceil(number / 2);
+    lines.push("枠" + frame + "白\t" + number);
+    if (number === 2 || number === 7) lines.push("ブリンカー着用");
+    lines.push(name, "父：" + sire, "母：" + dam, "(母の父：" + damsire + ")", "牡4/青鹿", "58.0kg", "騎手名");
+  }
+  const source = lines.join("\n");
+  const h = vm.createContext({ String, Array, Number, RegExp, Math });
+  h.document = { getElementById(id) { return id === "entryCardText" ? { value: source } : null; } };
+  vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
+  vm.runInContext(declarations.get("entryCardRows"), h);
+
+  const result = h.entryCardRows();
+  assert.equal(result.error, undefined);
+  assert.equal(result.entries.length, 16);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.entries.map(x => x.horseNumber))), horses.map(x => x[0]));
+  assert.deepEqual(JSON.parse(JSON.stringify(result.entries.map(x => [x.name, x.sire, x.dam, x.damsire]))),
+    horses.map(([number, name, sire, dam, damsire]) => [name, sire, dam, damsire]));
+});
+
 test("plain-text clipboard paste remains available when HTML is absent", () => {
   const h = vm.createContext({ String });
   vm.runInContext(declarations.get("handleJraRichPaste"), h);
