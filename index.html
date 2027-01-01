@@ -302,7 +302,7 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 ・予測結果を使った自動学習・モデル更新は行いません。<br><br>
 <b>【現在未対応の機能】</b><br>
 ・JRA公式サイトからの自動データ取得や自動照合。データ登録は公式ページの内容をコピーして貼り付ける方式です。<br>
-・結果データによる自動学習、血統別・馬具変更別の成績集計や、過去成績と結びつけた血統適性判定。血統分析では現在、登録済みの父・母・母父の構成を整理して表示します。<br>
+・結果データによる自動学習、血統別・馬具変更別の成績集計や、過去成績と結びつけた血統適性判定。血統分析では、父・母・母父の構成に加え、今回の出走馬自身のJRA公式過去走を父別・母父別に集計します。種牡馬全産駒の一般的な適性を示すものではありません。<br>
 ・オッズが出馬表に含まれない場合の期待値計算。<br>
 </div>
 </div>
@@ -1796,10 +1796,49 @@ function renderPedigreeAnalysis(){
  const rows=horses.slice().sort((a,b)=>(Number(a.horseNumber)||99)-(Number(b.horseNumber)||99)).map(h=>
   '<tr><td>'+escapeHTML(String(h.horseNumber??"—"))+'</td><td>'+escapeHTML(h.name||"")+'</td><td>'+escapeHTML(h.sire||"未取得")+'</td><td>'+escapeHTML(h.dam||"未取得")+'</td><td>'+escapeHTML(h.damsire||"未取得")+'</td></tr>'
  ).join("");
+ const course=document.getElementById("course")?.value||"";
+ const surface=document.getElementById("surface")?.value||"";
+ const distance=getSelectedDistance();
+ const lineageStats=key=>{
+  const groups=new Map();
+  horses.forEach(h=>{
+   const lineage=String(h[key]||"").trim();
+   if(!lineage)return;
+   if(!groups.has(lineage))groups.set(lineage,{horses:0,all:[],matched:[]});
+   const group=groups.get(lineage);group.horses++;
+   const data=getCanonicalHorsePastRows(h.name);
+   data.rows.forEach(p=>{
+    const score=(Number(p.fieldSize)-Number(p.finishPosition))/(Number(p.fieldSize)-1)*100;
+    if(!Number.isFinite(score))return;
+    group.all.push({p,score});
+    if(distance&&p.course===course&&p.surface===surface&&Math.abs(Number(p.distance)-distance)<=200)group.matched.push({p,score});
+   });
+  });
+  return [...groups.entries()].map(([name,g])=>{
+   const summarize=list=>({
+    starts:list.length,
+    wins:list.filter(x=>Number(x.p.finishPosition)===1).length,
+    top3:list.filter(x=>Number(x.p.finishPosition)<=3).length,
+    avg:list.length?list.reduce((sum,x)=>sum+x.score,0)/list.length:null
+   });
+   return {name,horses:g.horses,all:summarize(g.all),matched:summarize(g.matched)};
+  }).sort((a,b)=>b.all.starts-a.all.starts||b.horses-a.horses||a.name.localeCompare(b.name,"ja"));
+ };
+ const pct=value=>value===null?"—":value.toFixed(1)+"%";
+ const statTable=(label,stats)=>{
+  if(!stats.length)return '<div class="small">'+label+'：血統データがありません。</div>';
+  return '<div style="margin-top:12px"><b>'+label+'</b><div class="small">今回の出走馬自身のJRA公式過去走を、登録された血統ごとに集計しています。</div><div style="overflow-x:auto"><table><tr><th>血統</th><th>今回の馬</th><th>過去走</th><th>1着</th><th>3着以内</th><th>平均参考値</th><th>今回条件の過去走</th><th>条件内平均</th></tr>'+
+  stats.map(x=>'<tr><td>'+escapeHTML(x.name)+'</td><td>'+x.horses+'頭</td><td>'+x.all.starts+'走</td><td>'+x.all.wins+'回</td><td>'+x.all.top3+'回</td><td>'+pct(x.all.avg)+'</td><td>'+x.matched.starts+'走</td><td>'+pct(x.matched.avg)+'</td></tr>').join("")+
+  '</table></div></div>';
+ };
+ const sireStats=lineageStats("sire"),damsireStats=lineageStats("damsire");
+ const conditionLabel=distance?course+"・"+surface+"・"+distance+"m±200m":"距離未設定のため条件別集計なし";
  host.innerHTML='<div><b>血統データ取得状況</b>：父 '+knownSire+'/'+horses.length+'頭・母 '+knownDam+'/'+horses.length+'頭・母父 '+knownDamsire+'/'+horses.length+'頭</div>'+
  group("父の構成（出走馬内）",sire)+group("母父の構成（出走馬内）",damsire)+
  '<div class="small" style="margin-top:10px">出走馬一覧（登録内容）</div><div style="overflow-x:auto"><table><tr><th>馬番</th><th>馬名</th><th>父</th><th>母</th><th>母父</th></tr>'+rows+'</table></div>'+
- '<div class="small" style="margin-top:8px">※これは登録された血統情報の整理です。父系・母父系の頭数比較だけでコース適性や好走確率を断定しません。適性評価には、血統と過去の競走成績を結びつけた検証データが別途必要です。</div>';
+ '<div style="margin-top:14px"><b>血統別・今回の出走馬の過去走実績</b></div><div class="small">対象条件：'+escapeHTML(conditionLabel)+'。平均参考値は各過去走の（出走頭数−着順）÷（出走頭数−1）×100の平均です。1着率・複勝率ではなく、着順位置をならした参考指標です。</div>'+
+ statTable("父別の過去走実績",sireStats)+statTable("母父別の過去走実績",damsireStats)+
+ '<div class="small" style="margin-top:10px">※JRA公式の確定済み過去走として既存の品質チェックを通過した記録のみを読み取ります。今回出走する各馬自身の実績を血統別にまとめたもので、同じ父・母父を持つ他馬や種牡馬全産駒の一般的な適性を示すものではありません。過去走データの保存・更新は行いません。件数が少ない場合は参考にとどめてください。</div>';
 }
 async function savePredictionUnlocked(){
  if(!lastCalculated||!horses.length){alert("先に勝率・期待値を計算してください。");return;}
