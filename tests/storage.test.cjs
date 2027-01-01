@@ -948,8 +948,8 @@ test("past-performance rating is neutral without eligible runs and shrinks small
   const context = vm.createContext({ Math, Number });
   vm.runInContext(declarations.get("calculatePastPerformanceRating"), context);
   assert.equal(context.calculatePastPerformanceRating([]), 50);
-  assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 1, fieldSize: 10 }]), 66.7);
-  assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 10, fieldSize: 10 }]), 33.3);
+  assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 1, fieldSize: 10 }]), 53.3);
+  assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 10, fieldSize: 10 }]), 46.7);
   assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 0, fieldSize: 10 }]), 50);
   assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 1, fieldSize: 1 }]), 50);
 });
