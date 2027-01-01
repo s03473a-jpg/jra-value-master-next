@@ -787,6 +787,8 @@ function parseJraHorseName(value){
  if(match){horseMark=match[1];name=name.slice(match[0].length).trim();}
  return {horseMark,name};
 }
+// Backward-compatible name-only helper used by the JRA result import parser and storage tests.
+function stripJraHorseMark(value){return parseJraHorseName(value).name;}
 function normalizeJraSexAge(value){
  return String(value||"").replace(/^(?:せん|セン|ｾﾝ|セ)(?=\d)/u,"セ");
 }
