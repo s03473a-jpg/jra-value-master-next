@@ -1584,11 +1584,11 @@ function entryCardRows(){
  const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(!lines.length)return {error:"JRA公式出馬表を貼り付けてください。"};
  const cells=line=>line.split("\t").map(x=>x.trim());
- const isJraFrameLabel=value=>/^枠\\s*[1-8]\\S*$/.test(String(value||"").trim());
+ const isJraFrameLabel=value=>/^枠\s*[1-8]\S*$/.test(String(value||"").trim());
  const isJraVertical=lines.some((line,i)=>{
   const row=cells(line);
-  if(isJraFrameLabel(row[0])&&/^\\d{1,2}$/.test(row[1]||""))return true;
-  if(isJraFrameLabel(line)&&/^\\d{1,2}$/.test(lines[i+1]||""))return true;
+  if(isJraFrameLabel(row[0])&&/^\d{1,2}$/.test(row[1]||""))return true;
+  if(isJraFrameLabel(line)&&/^\d{1,2}$/.test(lines[i+1]||""))return true;
   return false;
  });
  const normalize=x=>String(x||"").replace(/[\s　]/g,"").replace(/[（）()]/g,"");
