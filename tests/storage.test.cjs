@@ -681,7 +681,7 @@ test("JRA original condition wording is extracted without normalization", () => 
   ].join("\n");
   assert.equal(
     context.extractJraConditionText(obstacleSource),
-    "第149回農林水産省賞典 中山大障害[J･GⅠ] 障害3歳以上 オープン （国際） 定量"
+    "障害3歳以上 オープン （国際） 定量"
   );
 });
 
@@ -696,10 +696,10 @@ test("JRA condition extraction keeps conditions joined to the course line", () =
   vm.runInContext(helper, context);
   const cases = [
     ["2歳 未勝利 [指定] 馬齢 コース：1,200メートル（ダート・右）", "2歳 未勝利 [指定] 馬齢"],
-    ["メイクデビュー中山\n2歳 新馬 （混合）［指定］ 馬齢 コース：1,600メートル（芝・右 外）", "メイクデビュー中山 2歳 新馬 （混合）［指定］ 馬齢"],
-    ["ベストウィッシュカップ\n3歳以上 2勝クラス （混合）［指定］ 定量\nコース：1,200メートル（芝・右 外）", "ベストウィッシュカップ 3歳以上 2勝クラス （混合）［指定］ 定量"],
+    ["メイクデビュー中山\n2歳 新馬 （混合）［指定］ 馬齢 コース：1,600メートル（芝・右 外）", "2歳 新馬 （混合）［指定］ 馬齢"],
+    ["ベストウィッシュカップ\n3歳以上 2勝クラス （混合）［指定］ 定量\nコース：1,200メートル（芝・右 外）", "3歳以上 2勝クラス （混合）［指定］ 定量"],
     ["２歳 未勝利 ［指定］ 馬齢 コース：1,800メートル（ダート・右）", "２歳 未勝利 ［指定］ 馬齢"],
-    ["第149回農林水産省賞典 中山大障害[J･GⅠ]\n障害3歳以上\nオープン\n（国際）\n定量 コース：4,100メートル（芝）", "第149回農林水産省賞典 中山大障害[J･GⅠ] 障害3歳以上 オープン （国際） 定量"]
+    ["第149回農林水産省賞典 中山大障害[J･GⅠ]\n障害3歳以上\nオープン\n（国際）\n定量 コース：4,100メートル（芝）", "障害3歳以上 オープン （国際） 定量"]
   ];
   for (const [source, expected] of cases) {
     assert.equal(context.extractJraConditionText(source), expected);
