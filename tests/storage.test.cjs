@@ -928,3 +928,17 @@ test("JRA race preview displays age and class together without sex or weight qua
   assert.equal(context.formatJraRaceConditionLabel("障害3歳以上", "オープン", "障害3歳以上 オープン （国際） 定量"), "障害3歳以上オープン");
   assert.equal(context.formatJraRaceConditionLabel("", "", "条件原文"), "条件原文");
 });
+
+
+test("past-performance and race records have separate standalone data pages", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  for (const id of ["pastDataPage", "raceDataPage", "pastPerformanceList", "raceRecordsList", "pastDataPageCount", "raceDataPageCount"]) {
+    assert.equal((html.match(new RegExp('id="' + id + '"', "g")) || []).length, 1, id + " should appear exactly once");
+  }
+  assert.match(html, /openDataPage\('past'\)/);
+  assert.match(html, /openDataPage\('race'\)/);
+  assert.match(html, /function openDataPage\(type\)/);
+  assert.match(html, /function closeDataPage\(\)/);
+  assert.match(html, /過去走データ <span id="pastDataPageCount"/);
+  assert.match(html, /レース共通情報 <span id="raceDataPageCount"/);
+});
