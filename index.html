@@ -1226,7 +1226,7 @@ async function importPastPerformanceBulkUnlocked(){
 }
 function editPastPerformance(id){
  const p=pastPerformances.find(x=>x.id===id);if(!p)return;
- const fields=[["horseName","馬名"],["raceDate","レース日"],["course","競馬場"],["surface","芝ダート"],["distance","距離(m)"],["finishPosition","着順"],["fieldSize","出走頭数"],["frameNumber","枠番"],["horseNumber","馬番"],["going","馬場状態"],["carriedWeight","斤量"],["jockey","騎手"],["raceTime","走破タイム"],["last3F","上がり3F"],["cornerOrder","コーナー通過順位"],["trainer","調教師"],["winPopularity","単勝人気"],["blinkers","ブリンカー"]];
+ const fields=[["horseName","馬名"],["sexAge","性齢（牡・牝・セン／年齢）"],["raceDate","レース日"],["course","競馬場"],["surface","芝ダート"],["distance","距離(m)"],["finishPosition","着順"],["fieldSize","出走頭数"],["frameNumber","枠番"],["horseNumber","馬番"],["going","馬場状態"],["carriedWeight","斤量"],["jockey","騎手"],["raceTime","走破タイム"],["last3F","上がり3F"],["cornerOrder","コーナー通過順位"],["trainer","調教師"],["winPopularity","単勝人気"],["blinkers","ブリンカー"]];
  const panel=document.getElementById("pastPerformanceEditPanel");
  panel.dataset.recordId=id;
  panel.innerHTML="<b>過去走データを編集</b><div class='small'>値を修正して「変更を保存」を押してください。入力内容を再チェックして保存します。JRA公式の貼り付け記録は自動照合の対象外です。</div>"+fields.map(([key,label])=>"<label class='small' for='pastEdit_"+key+"'>"+label+"</label><input id='pastEdit_"+key+"' data-field='"+key+"' value='"+escapeHTML(p[key]??"")+"' placeholder='"+label+"'>").join("")+"<button type='button' onclick='savePastPerformanceEdit()'>変更を保存</button><button type='button' class='secondary' onclick='cancelPastPerformanceEditPanel()'>キャンセル</button>";
