@@ -1693,6 +1693,7 @@ async function deleteHorseUnlocked(index){
 function calculatePastPerformanceRating(rows){
  const weights=[1,0.85,0.7,0.55,0.4];
  const usable=(Array.isArray(rows)?rows:[]).filter(p=>
+  p.verificationStatus!=="要確認"&&!(p.qualityNotes||[]).length&&
   Number.isInteger(Number(p.finishPosition))&&Number(p.finishPosition)>0&&
   Number.isInteger(Number(p.fieldSize))&&Number(p.fieldSize)>1&&
   Number(p.finishPosition)<=Number(p.fieldSize)
@@ -1714,7 +1715,7 @@ function calculate(){
  horses=horses.map(h=>{
   const past=getCanonicalHorsePastRows(h.name);
   const rating=calculatePastPerformanceRating(past.rows);
-  return {...h,rating,pastPerformanceCount:past.total||0};
+  return {...h,rating,pastPerformanceCount:past.rows.length};
  });
  const total=horses.reduce((sum,h)=>sum+Math.exp(h.rating/15),0);
  horses=horses.map(h=>{
