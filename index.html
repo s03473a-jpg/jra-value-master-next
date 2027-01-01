@@ -1364,10 +1364,10 @@ function jraClipboardHtmlToText(html){
  parsed.querySelectorAll("script,style,noscript").forEach(node=>node.remove());
  const body=parsed.body;
  return String(body?.innerText||body?.textContent||"")
-  .replace(/\\u00a0/g," ")
-  .replace(/\\r\\n?/g,"\\n")
-  .replace(/[ \\t]+\\n/g,"\\n")
-  .replace(/\\n{3,}/g,"\\n\\n")
+  .replace(/\u00a0/g," ")
+  .replace(/\r\n?/g,"\n")
+  .replace(/[ \\t]+\n/g,"\n")
+  .replace(/\n{3,}/g,"\n\n")
   .trim();
 }
 function handleJraRichPaste(event){
