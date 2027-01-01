@@ -1628,9 +1628,9 @@ function entryCardRows(){
   const columns={frame:idx("frame"),number:idx("number"),name:idx("name"),sexAge:idx("sexAge"),weight:idx("weight"),jockey:idx("jockey"),odds:idx("odds"),sire:idx("sire"),dam:idx("dam"),damsire:idx("damsire")};
   for(const line of lines.slice(headerIndex+1)){
    const row=cells(line);if(row.length<header.length)continue;
-   const name=row[columns.name]||"",num=Number(String(row[columns.number]||"").replace(/[^0-9]/g,""));
+   const parsedName=parseJraHorseName(row[columns.name]||""),name=parsedName.name,num=Number(String(row[columns.number]||"").replace(/[^0-9]/g,""));
    if(!name||!Number.isInteger(num)||num<1||num>18||/取消|除外|競走中止/.test(name))continue;
-   entries.push({name:name.replace(/\s+/g," ").trim(),horseNumber:num,frameNumber:columns.frame>=0?parseNum(row[columns.frame]):null,sexAge:columns.sexAge>=0?row[columns.sexAge]:"",carriedWeight:columns.weight>=0?parseNum(row[columns.weight]):null,jockey:columns.jockey>=0?row[columns.jockey]:"",odds:columns.odds>=0?parseOdds(row[columns.odds]):null,...extractJraPedigreeFromBlock([columns.sire>=0?row[columns.sire]:"",columns.dam>=0?row[columns.dam]:"",columns.damsire>=0?row[columns.damsire]:""])});
+   entries.push({name:name.replace(/\s+/g," ").trim(),horseMark:parsedName.horseMark||"",horseNumber:num,frameNumber:columns.frame>=0?parseNum(row[columns.frame]):null,sexAge:columns.sexAge>=0?normalizeJraSexAge(row[columns.sexAge]):"",carriedWeight:columns.weight>=0?parseNum(row[columns.weight]):null,jockey:columns.jockey>=0?row[columns.jockey]:"",odds:columns.odds>=0?parseOdds(row[columns.odds]):null,...extractJraPedigreeFromBlock([columns.sire>=0?row[columns.sire]:"",columns.dam>=0?row[columns.dam]:"",columns.damsire>=0?row[columns.damsire]:""])});
   }
  }else if(!isJraVertical&&lines.some(line=>line.includes("\t")||/^\s*[1-8]\s{2,}\d{1,2}\s{2,}/.test(line))){
   // netkeiba等の一覧表：タブ区切り、またはコピー時にタブが複数スペースへ変換された形式
@@ -1639,9 +1639,9 @@ function entryCardRows(){
    const row=(line.includes("\t")?line.split("\t"):line.trim().split(/\s{2,}/)).map(x=>x.trim());
    const frame=Number(String(row[0]||"").replace(/[^0-9]/g,""));
    const num=Number(String(row[1]||"").replace(/[^0-9]/g,""));
-   const name=(row[3]||"").replace(/\s+/g," ").trim();
+   const parsedName=parseJraHorseName(row[3]||""),name=parsedName.name.replace(/\s+/g," ").trim();
    if(!/^[1-8]$/.test(String(frame))||!Number.isInteger(num)||num<1||num>18||!name||!/^[牡牝セ]\d+/.test(row[4]||""))continue;
-   entries.push({name,horseNumber:num,frameNumber:frame,sexAge:row[4]||"",carriedWeight:parseNum(row[5]),jockey:row[6]||"",odds:parseOdds(row.slice(7).join(" ")),...extractJraPedigreeFromBlock(row)});
+   entries.push({name,horseMark:parsedName.horseMark||"",horseNumber:num,frameNumber:frame,sexAge:normalizeJraSexAge(row[4]||""),carriedWeight:parseNum(row[5]),jockey:row[6]||"",odds:parseOdds(row.slice(7).join(" ")),...extractJraPedigreeFromBlock(row)});
   }
   if(!entries.length)return {error:"枠番・馬番つきの一覧表を読み取れませんでした。枠／馬番／馬名がタブ区切りで含まれているか確認してください。"};
  }else{
@@ -1670,13 +1670,13 @@ function entryCardRows(){
    if(!numberStarts.length)return {error:"出走馬の馬番行を検出できませんでした。簡易出馬表の本文をそのまま貼り付けてください。"};
    for(let n=0;n<numberStarts.length;n++){
     const st=numberStarts[n],block=lines.slice(st.i+1,numberStarts[n+1]?.i??lines.length);
-    const name=(block[0]||"").replace(/\s+/g," ").trim();
+    const parsedName=parseJraHorseName(block[0]||""),name=parsedName.name.replace(/\s+/g," ").trim();
     if(!name||/取消|除外|競走中止/.test(name))continue;
     const detail=block.find(x=>/^[牡牝セ]\d+/.test(x))||"";
     const sexMatch=detail.match(/^([牡牝セ]\d+)/);
     const weightMatch=detail.match(/(\d+(?:\.\d+)?)\s*$/);
     const jockeyMatch=detail.match(/データベース\s*(.*?)\s*\d+(?:\.\d+)?\s*$/);
-    entries.push({name,horseNumber:st.number,frameNumber:null,sexAge:sexMatch?sexMatch[1]:"",carriedWeight:weightMatch?Number(weightMatch[1]):null,jockey:jockeyMatch?jockeyMatch[1].trim():"",odds:parseOdds(block.join(" ")),...extractJraPedigreeFromBlock(block)});
+    entries.push({name,horseMark:parsedName.horseMark||"",horseNumber:st.number,frameNumber:null,sexAge:sexMatch?normalizeJraSexAge(sexMatch[1]):"",carriedWeight:weightMatch?Number(weightMatch[1]):null,jockey:jockeyMatch?jockeyMatch[1].trim():"",odds:parseOdds(block.join(" ")),...extractJraPedigreeFromBlock(block)});
    }
   }else{
    for(let n=0;n<starts.length;n++){
