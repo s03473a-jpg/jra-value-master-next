@@ -633,3 +633,21 @@ test("initialized object cache does not fall back to stale localStorage when its
   h.context.localStorage.setItem("jraHorseMemosV1", JSON.stringify({ "Stale Horse": "old memo" }));
   assert.deepEqual(JSON.parse(JSON.stringify(h.context.loadObject("jraHorseMemosV1"))), {});
 });
+
+
+test("multi-key writes are refused when IndexedDB is unavailable instead of relying on non-atomic localStorage rollback", async () => {
+  const h = await makeHarness();
+  h.context.appStorageReady = false;
+  h.context.appStorageDb = null;
+  h.context.localStorage.setItem("horses", JSON.stringify(["old-horse"]));
+  h.cache.set("horses", ["old-horse"]);
+
+  const ok = await h.context.persistBatch([["horses", ["new-horse"]], ["races", ["new-race"]]]);
+
+  assert.equal(ok, false);
+  assert.equal(h.context.localStorage.getItem("horses"), JSON.stringify(["old-horse"]));
+  assert.equal(h.context.localStorage.getItem("races"), null);
+  assert.deepEqual(h.cache.get("horses"), ["old-horse"]);
+  assert.equal(h.cache.has("races"), false);
+  assert.equal(h.alerts.length, 1);
+});
