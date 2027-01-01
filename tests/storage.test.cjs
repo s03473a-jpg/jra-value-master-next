@@ -208,6 +208,43 @@ test("JRA obstacle result without a ハロンタイム line is still parsed", ()
   assert.equal(rows[1][header.indexOf("単勝人気")], "3");
 });
 
+test("JRA result parser has no fixed 190-horse row limit", () => {
+  const horseRows = Array.from({ length: 200 }, (_, index) => {
+    const n = index + 1;
+    const frame = ((n - 1) % 8) + 1;
+    const horseNo = ((n - 1) % 18) + 1;
+    const rank = ((n - 1) % 18) + 1;
+    return rank + " 枠" + frame + "白 " + horseNo + " テストホース" + String(n).padStart(3, "0") +
+      " 牡3 56.0 騎手名 1:12.1 38.1 444(0) 調教師名 1";
+  });
+  const source = [
+    "2026年12月26日（土曜） 5回中山7日",
+    "天候 曇",
+    "ダート 重",
+    "1レース",
+    "2歳未勝利",
+    "2歳 未勝利 牝［指定］ 馬齢 コース：1,200メートル（ダート・右）",
+    "レース結果 1レース",
+    "ハロンタイム 12.1 - 10.6 - 11.3 - 11.9 - 12.5 - 13.7",
+    ...horseRows
+  ].join("\n");
+  const context = vm.createContext({
+    String, Array, Number, RegExp, Math,
+    parsedJraPrintRaceLapTimes: [], parsedJraPrintRaceLast4F: null, parsedJraPrintRaceLast3F: null
+  });
+  for (const name of ["stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
+    vm.runInContext(declarations.get(name), context);
+  }
+  const result = context.parseJraPrintPageToTsv(source);
+  assert.ok(result, "200-row JRA result should be converted");
+  const rows = result.split(/\\r?\\n/);
+  assert.equal(rows.length - 1, 200, "all 200 horse rows should be retained");
+  const header = rows[0].split("\\t");
+  const horseIndex = header.indexOf("馬名");
+  assert.equal(rows[1].split("\\t")[horseIndex], "テストホース001");
+  assert.equal(rows[200].split("\\t")[horseIndex], "テストホース200");
+});
+
 test("all inline JavaScript blocks in the app parse successfully", () => {
   assert.ok(scripts.length > 0, "index.html should contain inline JavaScript");
   for (const script of scripts) {
