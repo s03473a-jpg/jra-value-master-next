@@ -142,6 +142,7 @@ test("JRA entry clipboard paste prefers structured plain text over flattened HTM
   assert.equal(target.value, plain);
   h.document = { getElementById(id) { return id === "entryCardText" ? { value: plain } : null; } };
   vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
+  vm.runInContext(declarations.get("normalizeJraSexAge"), h);
   vm.runInContext(declarations.get("parseJraHorseName"), h);
   vm.runInContext(declarations.get("entryCardRows"), h);
   const result = h.entryCardRows();
@@ -189,6 +190,7 @@ test("JRA 16-horse vertical entry paste takes priority over table header detecti
   const h = vm.createContext({ String, Array, Number, RegExp, Math });
   h.document = { getElementById(id) { return id === "entryCardText" ? { value: source } : null; } };
   vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
+  vm.runInContext(declarations.get("normalizeJraSexAge"), h);
   vm.runInContext(declarations.get("parseJraHorseName"), h);
   vm.runInContext(declarations.get("entryCardRows"), h);
 
@@ -1088,6 +1090,7 @@ test("JRA vertical entry parser accepts frame and horse number on separate lines
   const h = vm.createContext({ String, Array, Number, RegExp, Math });
   h.document = { getElementById(id) { return id === "entryCardText" ? { value: source } : null; } };
   vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
+  vm.runInContext(declarations.get("normalizeJraSexAge"), h);
   vm.runInContext(declarations.get("parseJraHorseName"), h);
   vm.runInContext(declarations.get("entryCardRows"), h);
   const result = h.entryCardRows();
