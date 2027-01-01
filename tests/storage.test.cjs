@@ -90,7 +90,7 @@ test("JRA result clipboard paste prefers plain text over rich HTML", () => {
   });
   vm.runInContext(declarations.get("jraClipboardHtmlToText"), h);
   vm.runInContext(declarations.get("handleJraRichPaste"), h);
-  const plain = "2026年12月26日（土曜） 5回中山7日\\nレース結果 1レース\\nコース：1,200メートル（ダート・右）\\n1 枠1白 1 テストホース 牡3 56.0 騎手名 1:12.1";
+  const plain = "2026年12月26日（土曜） 5回中山7日\nレース結果 1レース\nコース：1,200メートル（ダート・右）\n1 枠1白 1 テストホース 牡3 56.0 騎手名 1:12.1";
   const target = { value: "", selectionStart: 0, selectionEnd: 0, setRangeText(value) { this.value = value; } };
   let prevented = false;
   const handled = h.handleJraRichPaste({
