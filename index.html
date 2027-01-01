@@ -754,15 +754,34 @@ function extractJraConditionText(raw){
   const classStart=/^(?:新馬|未勝利|オープン|\d+勝クラス)/;
   for(let i=0;i<lines.length;i++)if(classStart.test(normalized(lines[i])))start=i;
  }
- if(start<0)return "";
- const condition=[];
- for(let i=start;i<lines.length;i++){
-  const line=lines[i];
-  if(/^(?:ハロンタイム|上り\s*4F|コーナー通過順位|払戻金|着順|枠\d+)/.test(line))break;
-  condition.push(line);
-  if(/(?:馬齢|定量|ハンデ)/.test(line))break;
+ if(start>=0){
+  const condition=[];
+  for(let i=start;i<lines.length;i++){
+   const line=lines[i];
+   if(/^(?:ハロンタイム|上り\s*4F|コーナー通過順位|払戻金|着順|枠\d+)/.test(line))break;
+   condition.push(line);
+   if(/(?:馬齢|定量|ハンデ)/.test(line))break;
+  }
+  return condition.join(" ");
  }
- return condition.join(" ");
+ // HTMLのinnerTextではブロック要素の改行が失われ、条件欄全体が
+ // 1行に連結されることがある。その場合はコース情報より前にある
+ // 最後の年齢条件（またはクラス表記）を起点に、負担重量条件まで抽出する。
+ const flat=lines.join(" ").replace(/\s+/g," ").trim();
+ const flatNormalized=normalized(flat);
+ const agePattern=/(?:障害)?\d+歳(?:以上|以下)?/g;
+ const ageMatches=[...flatNormalized.matchAll(agePattern)];
+ let flatStart=ageMatches.length?ageMatches[ageMatches.length-1].index:-1;
+ if(flatStart<0){
+  const classPattern=/(?:新馬|未勝利|オープン|\d+勝クラス)/g;
+  const classMatches=[...flatNormalized.matchAll(classPattern)];
+  if(classMatches.length)flatStart=classMatches[classMatches.length-1].index;
+ }
+ if(flatStart<0)return "";
+ const tail=flat.slice(flatStart);
+ const weightEnd=tail.search(/(?:馬齢|定量|ハンデ)/);
+ return (weightEnd>=0?tail.slice(0,weightEnd+(/馬齢|定量|ハンデ/.exec(tail)[0].length)):tail)
+  .replace(/\s+/g," ").trim();
 }
 function parseJraStandardResultTextToTsv(raw,options={}){
  const text=String(raw||"").replace(/\*\*/g,"");
