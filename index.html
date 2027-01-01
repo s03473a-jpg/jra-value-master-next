@@ -1668,7 +1668,7 @@ function entryCardRows(){
     let nameIndex=0,horseMark="";
     while(nameIndex<block.length){
      const line=String(block[nameIndex]||"").trim();
-     const markLine=line.match(/^[〇○◯◎●◉□■◇◆]?[\\s　]*(外|地)$/u);
+     const markLine=line.match(/^[〇○◯◎●◉□■◇◆]?[\s　]*(外|地)$/u);
      if(markLine){horseMark=markLine[1];nameIndex++;continue;}
      if(/^(ブリンカー着用|勝負服の画像)$/.test(line)||/^\d{1,2}番?$/.test(line)){nameIndex++;continue;}
      break;
