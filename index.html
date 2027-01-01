@@ -955,9 +955,9 @@ function parseJraPrintPageToTsv(raw){
  const source=String(raw||"");
  // 1日分をまとめてコピーしたJRA結果ページは、開催日見出しが最初の1回だけ。
  // 「1レース」「2レース」…の境界で分割し、開催共通情報を各レースへ引き継ぐ。
- const raceStarts=[];const raceRe=/(?:^|\\n)\\s*(\\d{1,2})レース\\s*(?=\\n|$)/g;
+ const raceStarts=[];const raceRe=/(?:^|\n)\s*(\d{1,2})レース\s*(?=\n|$)/g;
  let raceMatch;while((raceMatch=raceRe.exec(source))!==null){
-  const offset=raceMatch.index+(source[raceMatch.index]==="\\n"?1:0);
+  const offset=raceMatch.index+(source[raceMatch.index]==="\n"?1:0);
   raceStarts.push({index:offset,number:Number(raceMatch[1])});
  }
  if(raceStarts.length>1){
@@ -967,32 +967,31 @@ function parseJraPrintPageToTsv(raw){
    const section=eventHeader+source.slice(raceStarts[i].index,raceStarts[i+1]?.index??source.length);
    const parsed=parseSingleJraPrintPageToTsv(section,{allowTrailingText:true});
    if(!parsed)continue;
-   const rows=parsed.split(/\\r?\\n/).map(line=>line.split("\\t"));if(rows.length<2)continue;
+   const rows=parsed.split(/\r?\n/).map(line=>line.split("\t"));if(rows.length<2)continue;
    if(!commonHeader)commonHeader=rows[0];
    const headerIndex=rows[0].indexOf("レース番号");
    rows.slice(1).forEach(row=>{
     while(row.length<rows[0].length)row.push("");
-    // race header is authoritative for the result section currently being parsed.
     if(headerIndex>=0)row[headerIndex]=String(raceStarts[i].number);
     outputs.push(row);
    });
   }
   parsedJraPrintRaceLapTimes=[];parsedJraPrintRaceLast4F=null;parsedJraPrintRaceLast3F=null;
-  return outputs.length&&commonHeader?[commonHeader.join("\\t"),...outputs.map(row=>row.join("\\t"))].join("\\n"):null;
+  return outputs.length&&commonHeader?[commonHeader.join("\t"),...outputs.map(row=>row.join("\t"))].join("\n"):null;
  }
- const starts=[];const re=/20\\d{2}年\\s*\\d{1,2}月\\s*\\d{1,2}日[^\\n]*回(?:札幌|函館|福島|新潟|東京|中山|中京|京都|阪神|小倉)\\d+日/g;
+ const starts=[];const re=/20\d{2}年\s*\d{1,2}月\s*\d{1,2}日[^\n]*回(?:札幌|函館|福島|新潟|東京|中山|中京|京都|阪神|小倉)\d+日/g;
  let m;while((m=re.exec(source))!==null)starts.push(m.index);
  if(starts.length<=1)return parseSingleJraPrintPageToTsv(source,{allowTrailingText:true});
  const outputs=[];let commonHeader=null;
  const sections=starts.map((at,i)=>source.slice(at,starts[i+1]??source.length));
  for(const section of sections){
   const parsed=parseSingleJraPrintPageToTsv(section,{allowTrailingText:true});if(!parsed)continue;
-  const rows=parsed.split(/\\r?\\n/).map(line=>line.split("\\t"));if(rows.length<2)continue;
+  const rows=parsed.split(/\r?\n/).map(line=>line.split("\t"));if(rows.length<2)continue;
   if(!commonHeader)commonHeader=rows[0];
   rows.slice(1).forEach(row=>{while(row.length<rows[0].length)row.push("");outputs.push(row);});
  }
  parsedJraPrintRaceLapTimes=[];parsedJraPrintRaceLast4F=null;parsedJraPrintRaceLast3F=null;
- return outputs.length&&commonHeader?[commonHeader.join("\\t"),...outputs.map(row=>row.join("\\t"))].join("\\n"):null;
+ return outputs.length&&commonHeader?[commonHeader.join("\t"),...outputs.map(row=>row.join("\t"))].join("\n"):null;
 }
 function clearPastPerformance12BulkInput(){
  const input=document.getElementById("pastBulk12Text"),status=document.getElementById("pastBulk12Status");
@@ -1402,7 +1401,7 @@ function jraClipboardHtmlToText(html){
   if(tag==="BR")return "\n";
   if(tag==="TR"){
    const cells=children.filter(child=>["TD","TH"].includes(String(child.tagName||"").toUpperCase()));
-   if(cells.length)return cells.map(cell=>childrenText(cell).replace(/\\s+/g," ").trim()).join("\t")+"\n";
+   if(cells.length)return cells.map(cell=>childrenText(cell).replace(/\s+/g," ").trim()).join("\t")+"\n";
   }
   const content=children.map(serialize).join("");
   if(["P","DIV","SECTION","ARTICLE","HEADER","FOOTER","LI","H1","H2","H3","H4","H5","H6"].includes(tag))return "\n"+content+"\n";
