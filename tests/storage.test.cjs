@@ -1,13 +1,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const path = require("node:path");
 const vm = require("node:vm");
 const acorn = require("acorn");
 const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -103,6 +104,104 @@ test("JRA result clipboard paste prefers plain text over rich HTML", () => {
   assert.equal(target.value, plain);
 });
 
+test("JRA entry clipboard paste prefers structured plain text over flattened HTML", () => {
+  const plain = [
+    "2026年12月27日（日曜） 5回中山8日",
+    "発走時刻：15時40分",
+    "11レース",
+    "第71回有馬記念GⅠ",
+    "3歳以上 オープン （国際）（指定） 定量 コース：2,500メートル（芝・右）",
+    "枠1白\t1",
+    "クロワデュノール",
+    "父：キタサンブラック",
+    "母：ライジングクロス",
+    "(母の父：Cape Cross)",
+    "牡4/青鹿",
+    "58.0kg",
+    "C.デムーロ",
+    "枠1白\t2",
+    "ダノンデサイル",
+    "父：エピファネイア",
+    "母：トップデサイル",
+    "(母の父：Congrats)",
+    "牡5/栗",
+    "58.0kg",
+    "戸崎 圭太"
+  ].join("\n");
+  const h = vm.createContext({ String, DOMParser: class { parseFromString() { return { body: { innerText: "flattened HTML row" }, querySelectorAll() {} }; } } });
+  vm.runInContext(declarations.get("jraClipboardHtmlToText"), h);
+  vm.runInContext(declarations.get("handleJraRichPaste"), h);
+  const target = { value: "", selectionStart: 0, selectionEnd: 0, setRangeText(value) { this.value = value; } };
+  let prevented = false;
+  assert.equal(h.handleJraRichPaste({
+    target,
+    clipboardData: { getData(type) { return type === "text/plain" ? plain : type === "text/html" ? "<table>flattened</table>" : ""; } },
+    preventDefault() { prevented = true; }
+  }), true);
+  assert.equal(prevented, true);
+  assert.equal(target.value, plain);
+  h.document = { getElementById(id) { return id === "entryCardText" ? { value: plain } : null; } };
+  vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
+  vm.runInContext(declarations.get("normalizeJraSexAge"), h);
+  vm.runInContext(declarations.get("parseJraHorseName"), h);
+  vm.runInContext(declarations.get("entryCardRows"), h);
+  const result = h.entryCardRows();
+  assert.equal(result.error, undefined);
+  assert.equal(result.entries.length, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.entries.map(x => [x.name, x.sire, x.dam, x.damsire]))), [
+    ["クロワデュノール", "キタサンブラック", "ライジングクロス", "Cape Cross"],
+    ["ダノンデサイル", "エピファネイア", "トップデサイル", "Congrats"]
+  ]);
+});
+
+test("JRA 16-horse vertical entry paste takes priority over table header detection", () => {
+  const horses = [
+    [1, "クロワデュノール", "キタサンブラック", "ライジングクロス", "Cape Cross"],
+    [2, "ダノンデサイル", "エピファネイア", "トップデサイル", "Congrats"],
+    [3, "エコロディノス", "キタサンブラック", "ミスティックリップス", "Generous"],
+    [4, "アドマイヤテラ", "レイデオロ", "アドマイヤミヤビ", "ハーツクライ"],
+    [5, "ファミリータイム", "リアルスティール", "プリオバーン", "Galileo"],
+    [6, "ヴェルテンベルク", "キタサンブラック", "マルカアイチャン", "フレンチデピュティ"],
+    [7, "コスモキュランダ", "アルアイン", "サザンスピード", "Southern Image"],
+    [8, "メイショウタバル", "ゴールドシップ", "メイショウツバクロ", "フレンチデピュティ"],
+    [9, "スティンガーグラス", "キズナ", "ライフフォーセール", "Not For Sale"],
+    [10, "マスカレードボール", "ドゥラメンテ", "マスクオフ", "ディープインパクト"],
+    [11, "レガレイラ", "スワーヴリチャード", "ロカ", "ハービンジャー"],
+    [12, "ヘデントール", "ルーラーシップ", "コルコバード", "ステイゴールド"],
+    [13, "ロブチェン", "ワールドプレミア", "ソングライティング", "Giant's Causeway"],
+    [14, "ジュウリョクピエロ", "オルフェーヴル", "ハッピーヴァリュー", "ゼンノロブロイ"],
+    [15, "バステール", "キタサンブラック", "マンビア", "Aldebaran"],
+    [16, "ゴリアット", "Adlerflug", "Gouache", "Shamardal"]
+  ];
+  const lines = [
+    "2026年12月27日（日曜） 5回中山8日",
+    "発走時刻：15時40分",
+    "11レース",
+    "第71回有馬記念GⅠ",
+    "枠\t馬番\t馬名\t性齢\t斤量\t騎手"
+  ];
+  for (const [number, name, sire, dam, damsire] of horses) {
+    const frame = Math.ceil(number / 2);
+    lines.push("枠" + frame + "白\t" + number);
+    if (number === 2 || number === 7) lines.push("ブリンカー着用");
+    lines.push(name, "父：" + sire, "母：" + dam, "(母の父：" + damsire + ")", "牡4/青鹿", "58.0kg", "騎手名");
+  }
+  const source = lines.join("\n");
+  const h = vm.createContext({ String, Array, Number, RegExp, Math });
+  h.document = { getElementById(id) { return id === "entryCardText" ? { value: source } : null; } };
+  vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
+  vm.runInContext(declarations.get("normalizeJraSexAge"), h);
+  vm.runInContext(declarations.get("parseJraHorseName"), h);
+  vm.runInContext(declarations.get("entryCardRows"), h);
+
+  const result = h.entryCardRows();
+  assert.equal(result.error, undefined);
+  assert.equal(result.entries.length, 16);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.entries.map(x => x.horseNumber))), horses.map(x => x[0]));
+  assert.deepEqual(JSON.parse(JSON.stringify(result.entries.map(x => [x.name, x.sire, x.dam, x.damsire]))),
+    horses.map(([number, name, sire, dam, damsire]) => [name, sire, dam, damsire]));
+});
+
 test("plain-text clipboard paste remains available when HTML is absent", () => {
   const h = vm.createContext({ String });
   vm.runInContext(declarations.get("handleJraRichPaste"), h);
@@ -159,7 +258,7 @@ test("JRA multi-race result paste is split into individual past-performance race
     String, Array, Number, RegExp, Math,
     parsedJraPrintRaceLapTimes: [], parsedJraPrintRaceLast4F: null, parsedJraPrintRaceLast3F: null
   });
-  for (const name of ["stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
+  for (const name of ["parseJraHorseName", "stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
     vm.runInContext(declarations.get(name), context);
   }
   const result = context.parseJraPrintPageToTsv(source);
@@ -194,7 +293,7 @@ test("JRA obstacle result without a ハロンタイム line is still parsed", ()
     String, Array, Number, RegExp, Math,
     parsedJraPrintRaceLapTimes: [], parsedJraPrintRaceLast4F: null, parsedJraPrintRaceLast3F: null
   });
-  for (const name of ["stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
+  for (const name of ["parseJraHorseName", "stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
     vm.runInContext(declarations.get(name), context);
   }
   const result = context.parseJraPrintPageToTsv(source);
@@ -232,7 +331,7 @@ test("JRA result parser has no fixed 190-horse row limit", () => {
     String, Array, Number, RegExp, Math,
     parsedJraPrintRaceLapTimes: [], parsedJraPrintRaceLast4F: null, parsedJraPrintRaceLast3F: null
   });
-  for (const name of ["stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
+  for (const name of ["parseJraHorseName", "stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
     vm.runInContext(declarations.get(name), context);
   }
   const result = context.parseJraPrintPageToTsv(source);
@@ -941,4 +1040,63 @@ test("past-performance and race records have separate standalone data pages", ()
   assert.match(html, /function closeDataPage\(\)/);
   assert.match(html, /過去走データ <span id="pastDataPageCount"/);
   assert.match(html, /レース共通情報 <span id="raceDataPageCount"/);
+});
+
+test("JRA entry pedigree extraction reads sire, dam, and damsire without guessing missing values", () => {
+  const h = vm.createContext({ String, Array, Object });
+  vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.extractJraPedigreeFromBlock([
+    "父", "キズナ", "母", "キャットクイル", "母の父", "Storm Cat"
+  ]))), { sire: "キズナ", dam: "キャットクイル", damsire: "Storm Cat" });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.extractJraPedigreeFromBlock([
+    "父：ロードカナロア\t母：シーザリオ\t(母の父：スペシャルウィーク)"
+  ]))), { sire: "ロードカナロア", dam: "シーザリオ", damsire: "スペシャルウィーク" });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.extractJraPedigreeFromBlock([
+    "父", "シーザリオ", "母", "キャットクイル"
+  ]))), { sire: "シーザリオ", dam: "キャットクイル", damsire: "" });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.extractJraPedigreeFromBlock(["父：キタサンブラック","母：ライジングクロス","(母の父：Cape Cross)"]))), { sire: "キタサンブラック", dam: "ライジングクロス", damsire: "Cape Cross" });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.extractJraPedigreeFromBlock([]))), { sire: "", dam: "", damsire: "" });
+  assert.match(html, /sire:h\.sire\|\|existingHorse\.sire/);
+  assert.match(html, /dam:h\.dam\|\|existingHorse\.dam/);
+});
+
+
+test("JRA vertical entry parser accepts frame and horse number on separate lines", () => {
+  const source = [
+    "2026年12月27日（日曜） 5回中山8日\t発走時刻：15時40分",
+    "11レース",
+    "第71回有馬記念GⅠ",
+    "枠\t馬番\t馬名 / 単勝オッズ(人気)",
+    "枠1白",
+    "1",
+    "クロワデュノール",
+    "父：キタサンブラック",
+    "母：ライジングクロス",
+    "(母の父：Cape Cross)",
+    "牡4/青鹿",
+    "58.0kg",
+    "C.デムーロ",
+    "枠1白",
+    "2",
+    "ブリンカー着用",
+    "ダノンデサイル",
+    "父：エピファネイア",
+    "母：トップデサイル",
+    "(母の父：Congrats)",
+    "牡5/栗",
+    "58.0kg",
+    "戸崎 圭太"
+  ].join("\n");
+  const h = vm.createContext({ String, Array, Number, RegExp, Math });
+  h.document = { getElementById(id) { return id === "entryCardText" ? { value: source } : null; } };
+  vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
+  vm.runInContext(declarations.get("normalizeJraSexAge"), h);
+  vm.runInContext(declarations.get("parseJraHorseName"), h);
+  vm.runInContext(declarations.get("entryCardRows"), h);
+  const result = h.entryCardRows();
+  assert.equal(result.error, undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.entries.map(x => [x.frameNumber, x.horseNumber, x.name, x.sire, x.dam, x.damsire]))), [
+    [1, 1, "クロワデュノール", "キタサンブラック", "ライジングクロス", "Cape Cross"],
+    [1, 2, "ダノンデサイル", "エピファネイア", "トップデサイル", "Congrats"]
+  ]);
 });
