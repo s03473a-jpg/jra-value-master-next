@@ -1584,7 +1584,13 @@ function entryCardRows(){
  const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(!lines.length)return {error:"JRA公式出馬表を貼り付けてください。"};
  const cells=line=>line.split("\t").map(x=>x.trim());
- const isJraVertical=lines.some(line=>/^枠\s*[1-8]\S*\s+\d{1,2}\s*$/.test(line));
+ const isJraFrameLabel=value=>/^枠\\s*[1-8]\\S*$/.test(String(value||"").trim());
+ const isJraVertical=lines.some((line,i)=>{
+  const row=cells(line);
+  if(isJraFrameLabel(row[0])&&/^\\d{1,2}$/.test(row[1]||""))return true;
+  if(isJraFrameLabel(line)&&/^\\d{1,2}$/.test(lines[i+1]||""))return true;
+  return false;
+ });
  const normalize=x=>String(x||"").replace(/[\s　]/g,"").replace(/[（）()]/g,"");
  const aliases={
   frame:["枠","枠番"],number:["馬番","馬番号"],name:["馬名","競走馬名"],sexAge:["性齢"],
@@ -1622,7 +1628,17 @@ function entryCardRows(){
  }else{
   // JRA公式の「馬柱」形式：枠・馬番の行から次の枠行までを1頭として読む
   const starts=[];
-  lines.forEach((line,i)=>{const m=line.match(/^枠\s*([1-8])\S*\s+(\d{1,2})\s*$/);if(m)starts.push({i,frame:Number(m[1]),number:Number(m[2])});});
+  lines.forEach((line,i)=>{
+   const row=cells(line),inline=String(row[0]||"").match(/^枠\\s*([1-8])(\\S*)$/);
+   if(inline&&/^\\d{1,2}$/.test(row[1]||"")){
+    starts.push({i,contentStart:i+1,frame:Number(inline[1]),number:Number(row[1])});
+    return;
+   }
+   const standalone=String(line).match(/^枠\\s*([1-8])(\\S*)$/);
+   if(standalone&&/^\\d{1,2}$/.test(lines[i+1]||"")){
+    starts.push({i,contentStart:i+2,frame:Number(standalone[1]),number:Number(lines[i+1])});
+   }
+  });
   if(!starts.length){
    // netkeiba等の簡易出馬表：馬番単独行→馬名→性齢・DBリンク・騎手・斤量→オッズ
    const numberStarts=[];
@@ -1645,7 +1661,7 @@ function entryCardRows(){
    }
   }else{
    for(let n=0;n<starts.length;n++){
-    const st=starts[n],block=lines.slice(st.i+1,starts[n+1]?.i??lines.length);
+    const st=starts[n],block=lines.slice(st.contentStart??st.i+1,starts[n+1]?.i??lines.length);
     let nameIndex=0;
     while(nameIndex<block.length&&(/^(ブリンカー着用|勝負服の画像)$/.test(block[nameIndex])||/^\d{1,2}番?$/.test(block[nameIndex])))nameIndex++;
     const name=block[nameIndex]||"";
