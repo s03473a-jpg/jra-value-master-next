@@ -951,11 +951,12 @@ test("JRA entry pedigree extraction reads sire, dam, and damsire without guessin
     "父", "キズナ", "母", "キャットクイル", "母の父", "Storm Cat"
   ]))), { sire: "キズナ", dam: "キャットクイル", damsire: "Storm Cat" });
   assert.deepEqual(JSON.parse(JSON.stringify(h.extractJraPedigreeFromBlock([
-    "父：ロードカナロア\t母：シーザリオ\t母父：スペシャルウィーク"
+    "父：ロードカナロア\t母：シーザリオ\t(母の父：スペシャルウィーク)"
   ]))), { sire: "ロードカナロア", dam: "シーザリオ", damsire: "スペシャルウィーク" });
   assert.deepEqual(JSON.parse(JSON.stringify(h.extractJraPedigreeFromBlock([
     "父", "シーザリオ", "母", "キャットクイル"
   ]))), { sire: "シーザリオ", dam: "キャットクイル", damsire: "" });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.extractJraPedigreeFromBlock(["父：キタサンブラック","母：ライジングクロス","(母の父：Cape Cross)"]))), { sire: "キタサンブラック", dam: "ライジングクロス", damsire: "Cape Cross" });
   assert.deepEqual(JSON.parse(JSON.stringify(h.extractJraPedigreeFromBlock([]))), { sire: "", dam: "", damsire: "" });
   assert.match(html, /sire:h\.sire\|\|existingHorse\.sire/);
   assert.match(html, /dam:h\.dam\|\|existingHorse\.dam/);
