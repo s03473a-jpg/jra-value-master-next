@@ -142,6 +142,7 @@ test("JRA entry clipboard paste prefers structured plain text over flattened HTM
   assert.equal(target.value, plain);
   h.document = { getElementById(id) { return id === "entryCardText" ? { value: plain } : null; } };
   vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
+  vm.runInContext(declarations.get("parseJraHorseName"), h);
   vm.runInContext(declarations.get("entryCardRows"), h);
   const result = h.entryCardRows();
   assert.equal(result.error, undefined);
@@ -188,6 +189,7 @@ test("JRA 16-horse vertical entry paste takes priority over table header detecti
   const h = vm.createContext({ String, Array, Number, RegExp, Math });
   h.document = { getElementById(id) { return id === "entryCardText" ? { value: source } : null; } };
   vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
+  vm.runInContext(declarations.get("parseJraHorseName"), h);
   vm.runInContext(declarations.get("entryCardRows"), h);
 
   const result = h.entryCardRows();
@@ -254,7 +256,7 @@ test("JRA multi-race result paste is split into individual past-performance race
     String, Array, Number, RegExp, Math,
     parsedJraPrintRaceLapTimes: [], parsedJraPrintRaceLast4F: null, parsedJraPrintRaceLast3F: null
   });
-  for (const name of ["stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
+  for (const name of ["parseJraHorseName", "stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
     vm.runInContext(declarations.get(name), context);
   }
   const result = context.parseJraPrintPageToTsv(source);
@@ -289,7 +291,7 @@ test("JRA obstacle result without a ハロンタイム line is still parsed", ()
     String, Array, Number, RegExp, Math,
     parsedJraPrintRaceLapTimes: [], parsedJraPrintRaceLast4F: null, parsedJraPrintRaceLast3F: null
   });
-  for (const name of ["stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
+  for (const name of ["parseJraHorseName", "stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
     vm.runInContext(declarations.get(name), context);
   }
   const result = context.parseJraPrintPageToTsv(source);
@@ -327,7 +329,7 @@ test("JRA result parser has no fixed 190-horse row limit", () => {
     String, Array, Number, RegExp, Math,
     parsedJraPrintRaceLapTimes: [], parsedJraPrintRaceLast4F: null, parsedJraPrintRaceLast3F: null
   });
-  for (const name of ["stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
+  for (const name of ["parseJraHorseName", "stripJraHorseMark", "extractJraConditionText", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv"]) {
     vm.runInContext(declarations.get(name), context);
   }
   const result = context.parseJraPrintPageToTsv(source);
@@ -1086,6 +1088,7 @@ test("JRA vertical entry parser accepts frame and horse number on separate lines
   const h = vm.createContext({ String, Array, Number, RegExp, Math });
   h.document = { getElementById(id) { return id === "entryCardText" ? { value: source } : null; } };
   vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
+  vm.runInContext(declarations.get("parseJraHorseName"), h);
   vm.runInContext(declarations.get("entryCardRows"), h);
   const result = h.entryCardRows();
   assert.equal(result.error, undefined);
