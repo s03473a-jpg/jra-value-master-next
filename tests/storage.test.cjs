@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -941,4 +941,21 @@ test("past-performance and race records have separate standalone data pages", ()
   assert.match(html, /function closeDataPage\(\)/);
   assert.match(html, /過去走データ <span id="pastDataPageCount"/);
   assert.match(html, /レース共通情報 <span id="raceDataPageCount"/);
+});
+
+test("JRA entry pedigree extraction reads sire, dam, and damsire without guessing missing values", () => {
+  const h = vm.createContext({ String, Array, Object });
+  vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.extractJraPedigreeFromBlock([
+    "父", "キズナ", "母", "キャットクイル", "母の父", "Storm Cat"
+  ]))), { sire: "キズナ", dam: "キャットクイル", damsire: "Storm Cat" });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.extractJraPedigreeFromBlock([
+    "父：ロードカナロア\\t母：シーザリオ\\t母父：スペシャルウィーク"
+  ]))), { sire: "ロードカナロア", dam: "シーザリオ", damsire: "スペシャルウィーク" });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.extractJraPedigreeFromBlock([
+    "父", "シーザリオ", "母", "キャットクイル"
+  ]))), { sire: "シーザリオ", dam: "キャットクイル", damsire: "" });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.extractJraPedigreeFromBlock([]))), { sire: "", dam: "", damsire: "" });
+  assert.match(html, /sire:h\\.sire\\|\\|existingHorse\\.sire/);
+  assert.match(html, /dam:h\\.dam\\|\\|existingHorse\\.dam/);
 });
