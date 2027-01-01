@@ -41,7 +41,7 @@ test("backup memo merge preserves non-empty local values and fills blank local e
 });
 
 test("rich JRA clipboard paste prefers HTML and preserves table rows and columns", () => {
-  const parsed = { body: { innerText: "2歳\n未勝利\t［指定］\n馬齢\nコース：1,200メートル" }, querySelectorAll() { return { remove() {} }; } };
+  const parsed = { body: { innerText: "2歳\n未勝利\t［指定］\n馬齢\nコース：1,200メートル" }, querySelectorAll() { return []; } };
   const h = vm.createContext({
     String,
     DOMParser: class { parseFromString() { return parsed; } },
