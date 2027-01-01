@@ -1366,7 +1366,7 @@ function jraClipboardHtmlToText(html){
  return String(body?.innerText||body?.textContent||"")
   .replace(/\u00a0/g," ")
   .replace(/\r\n?/g,"\n")
-  .replace(/[ \\t]+\n/g,"\n")
+  .replace(/[ \t]+\n/g,"\n")
   .replace(/\n{3,}/g,"\n\n")
   .trim();
 }
