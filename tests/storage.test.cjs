@@ -26,6 +26,22 @@ for (const name of required) {
 }
 
 
+test("JRA horse-name markers normalize Kaku-gai and Maru-gai without changing the horse name", () => {
+  const h = vm.createContext({ String });
+  vm.runInContext(declarations.get("parseJraHorseName"), h);
+  const cases = [
+    ["カクガイゴリアット", { horseMark: "外", name: "ゴリアット" }],
+    ["マルガイゴリアット", { horseMark: "外", name: "ゴリアット" }],
+    ["[カクガイ](https://jra.example/kaku-gai.png)ゴリアット", { horseMark: "外", name: "ゴリアット" }],
+    ["[マルガイ](https://jra.example/maru-gai.png)ゴリアット", { horseMark: "外", name: "ゴリアット" }],
+    ["[チホウ](https://jra.example/chiho.png)地方馬名", { horseMark: "地", name: "地方馬名" }],
+    ["外　既存の馬名", { horseMark: "外", name: "既存の馬名" }]
+  ];
+  for (const [input, expected] of cases) {
+    assert.deepEqual(JSON.parse(JSON.stringify(h.parseJraHorseName(input))), expected, input);
+  }
+});
+
 test("backup memo merge preserves non-empty local values and fills blank local entries", () => {
   const h = vm.createContext({ Object, String });
   vm.runInContext(declarations.get("mergeHorseMemos"), h);
