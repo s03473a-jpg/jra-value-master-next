@@ -1705,6 +1705,12 @@ function entryCardRows(){
    }
   }
  }
+ // 読み取り形式ごとの処理漏れを防ぐため、全形式の解析完了後に馬名と区分を統一する。
+ for(const horse of entries){
+  const normalizedName=parseJraHorseName(horse.name||"");
+  horse.name=normalizedName.name.replace(/\\s+/g," ").trim();
+  if(normalizedName.horseMark)horse.horseMark=normalizedName.horseMark;
+ }
  if(!entries.length)return {error:"出走馬の行を読み取れませんでした。馬番・馬名を含むJRA公式出馬表を貼り付けてください。"};
  const unique=new Set();for(const h of entries){if(unique.has(h.horseNumber))return {error:"馬番 "+h.horseNumber+" が重複しています。貼り付け内容を確認してください。"};unique.add(h.horseNumber);}
  const dateMatch=raw.match(/(20\d{2})年\s*(\d{1,2})月\s*(\d{1,2})日/);
