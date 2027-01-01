@@ -742,18 +742,20 @@ function stripJraHorseMark(value){
 function extractJraConditionText(raw){
  const source=String(raw||"").replace(/\*\*/g,"").replace(/<br\s*\/?\s*>/gi,"\n");
  // JRAのコピー形式では条件と「コース：」が同じ行に連結される場合がある。
- // コース境界より前を先に切り出し、条件行自体を捨てない。
+ // コース境界より前から、年齢・クラスなど条件の開始位置だけを抽出する。
  const conditionSource=source.split(/コース\s*：/)[0];
  const lines=conditionSource.split(/\r?\n/).map(line=>line.replace(/<[^>]*>/g," ").replace(/\[([^\]]+)\]\([^)]*\)/g,"$1").trim()).filter(Boolean);
- const matchable=line=>line.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[\s　]/g,"");
- const start=lines.findIndex(line=>/(?:\d歳(?:以上|以下)?|新馬|未勝利|\d勝クラス|オープン)/.test(matchable(line)));
+ const startPattern=/(?:障害)?[０-９\d]+歳(?:以上|以下)?|新馬|未勝利|[０-９\d]+勝クラス|オープン/;
+ const start=lines.findIndex(line=>startPattern.test(line));
  if(start<0)return "";
- let conditionStart=start;
- // レース名が条件の直前行に独立しているJRA表記も保持する。
- if(start>0&&/(?:メイクデビュー|カップ|ステークス|大障害|第\d+回|記念)/.test(lines[start-1]))conditionStart=start-1;
  const condition=[];
- for(let i=conditionStart;i<lines.length;i++){
-  const line=lines[i];
+ for(let i=start;i<lines.length;i++){
+  let line=lines[i];
+  if(i===start){
+   const match=line.match(startPattern);
+   if(!match)continue;
+   line=line.slice(match.index);
+  }
   if(/^(?:ハロンタイム|上り\s*4F|コーナー通過順位|払戻金|着順|枠\d+)/.test(line))break;
   condition.push(line);
   if(/(?:馬齢|定量|ハンデ)/.test(line))break;
