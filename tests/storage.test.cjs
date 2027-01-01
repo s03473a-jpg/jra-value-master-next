@@ -1059,10 +1059,10 @@ test("JRA entry pedigree extraction reads sire, dam, and damsire without guessin
 
 test("JRA vertical entry parser accepts frame and horse number on separate lines", () => {
   const source = [
-    "2026年12月27日（日曜） 5回中山8日\\t発走時刻：15時40分",
+    "2026年12月27日（日曜） 5回中山8日\t発走時刻：15時40分",
     "11レース",
     "第71回有馬記念GⅠ",
-    "枠\\t馬番\\t馬名 / 単勝オッズ(人気)",
+    "枠\t馬番\t馬名 / 単勝オッズ(人気)",
     "枠1白",
     "1",
     "クロワデュノール",
@@ -1082,7 +1082,7 @@ test("JRA vertical entry parser accepts frame and horse number on separate lines
     "牡5/栗",
     "58.0kg",
     "戸崎 圭太"
-  ].join("\\n");
+  ].join("\n");
   const h = vm.createContext({ String, Array, Number, RegExp, Math });
   h.document = { getElementById(id) { return id === "entryCardText" ? { value: source } : null; } };
   vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
