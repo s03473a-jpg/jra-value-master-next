@@ -350,7 +350,7 @@ function updateCourseChangeStatus(){
  box.textContent=prev+"コース → "+current+"コース："+(prev===current?"コース替わりなし":"コース替わりあり。柵位置の違いを考慮して過去成績を比較します。");
 }
 // IndexedDBを主保存先にし、旧localStorageから初回移行する。
-const APP_STORAGE_KEYS=["jraHorsesV1","jraPredictionsV1","jraHistory","jraPastPerformancesV1","jraRaceRecordsV1","jraHorseMemosV1"];
+const APP_STORAGE_KEYS=["jraHorsesV1","jraPredictionsV1","jraHistory","jraPastPerformancesV1","jraRaceRecordsV1","jraHorseMemosV1","jraReferenceRatingSettingsV1"];
 // 旧localStorageの空データ救済は初回移行時だけに限定する。
 const APP_STORAGE_MIGRATION_KEY="__jraStorageMigrationV2";
 const appStorageCache=new Map();
@@ -1409,6 +1409,10 @@ function renderHorsePastSummary(){
  const confidence=n=>n>=5?"参考件数あり":n>=2?"少数・参考":"データ不足";
  box.innerHTML="<b>【過去走からの参考評価】</b><div class='small'>登録 "+raw.length+"件｜評価に採用 "+rows.length+"走｜出典別："+escapeHTML(Object.entries(counts).map(([n,v])=>n+" "+v+"走").join("／"))+"｜JRA記録内の不一致で除外 "+data.conflicts+"件｜入力要確認 "+data.needsReview+"件｜着順・頭数不足 "+data.incomplete+"件</div><div class='small'>1着 "+wins+"回｜3着以内 "+top3+"回｜勝率 "+pct(ranked.length?wins/ranked.length*100:null)+"｜複勝率 "+pct(ranked.length?top3/ranked.length*100:null)+"｜平均着順 "+(ranked.length?(ranked.reduce((n,p)=>n+Number(p.finishPosition),0)/ranked.length).toFixed(2):"算出不可")+"</div><div class='small'>着順パフォーマンス参考値：全体 "+pct(avg(rows))+"</div><b>【今回条件との相性】</b>"+metric(course+"・競馬場",byCourse)+"<div class='small'>データ量："+confidence(byCourse.length)+"</div>"+metric(surface+"別",bySurface)+"<div class='small'>データ量："+confidence(bySurface.length)+"</div>"+metric(distance+"m±200m・距離帯",byDistance)+"<div class='small'>データ量："+confidence(byDistance.length)+"</div>"+metric("今回条件の複合実績",byCondition)+"<div class='small'>データ量："+confidence(byCondition.length)+"</div>"+metric("直近最大5走",recent)+"<b>【時計・展開の参考指標】</b>"+(()=>{const timed=byCondition.filter(p=>Number.isFinite(Number(p.last3F))&&Number(p.last3F)>=20&&Number(p.last3F)<=60);const mean=timed.length?timed.reduce((a,p)=>a+Number(p.last3F),0)/timed.length:null;const recentDetail=rows.slice(0,3).map(p=>escapeHTML(p.raceDate)+"："+(p.raceTime?escapeHTML(p.raceTime):"走破タイム未登録")+"／上がり3F "+(p.last3F!=null?escapeHTML(p.last3F)+"秒":"未登録")+"／通過 "+(p.cornerOrder?escapeHTML(p.cornerOrder):"未登録"));return "<div class='small'>今回条件の近似距離（±200m）における上がり3F平均："+(mean===null?"算出不可":mean.toFixed(1)+"秒")+"（有効 "+timed.length+"走）</div><div class='small'>直近3走の記録："+(recentDetail.length?recentDetail.join("<br>"):"なし")+"</div>";})()+"<div class='small'>※評価対象はJRA公式の貼り付け記録のみです。同一レースでJRA公式記録の着順・出走頭数が食い違う場合は集計から除外。参考値＝（出走頭数−着順）÷（出走頭数−1）×100。上がり3F平均は今回条件と同一競馬場・馬場種別・距離±200mの記録のみを表示する参考値で、馬場差・展開差は未補正です。走破タイムは距離・馬場差があるため平均化せず、直近記録を個別表示します。通過順位は原記録を表示し、脚質を自動推定しません。件数が少ない場合は評価を保留してください。勝率・期待値には未反映です。</div>";
 }
+function isTreasureScoutCandidate(count,condition,odds){
+ const value=Number(odds);
+ return Number(count)>=2&&condition!==null&&Number.isFinite(Number(condition))&&Number(condition)>=70&&Number.isFinite(value)&&value>=5;
+}
 function renderTreasureScout(){
  const box=document.getElementById("treasureScout");if(!box)return;
  if(!horses.length){box.innerHTML="<b>【お宝馬スカウター】</b><div>出走馬を登録すると、保存済み過去走から今回条件の注目候補を確認できます。</div>";return;}
@@ -1428,11 +1432,11 @@ function renderTreasureScout(){
   const jraUnverified=jraRows.length-jraChecked;
   const needsReview=rawRows.filter(p=>p.verificationStatus==="要確認"||(p.qualityNotes||[]).length>0).length;
   const sourceCounts={};data.rows.forEach(p=>{const src=p.source?.name||"不明";sourceCounts[src]=(sourceCounts[src]||0)+1;});
-  const candidate=n>=2&&condition!==null&&condition>=70;
+  const candidate=isTreasureScoutCandidate(n,condition,h.odds);
   return {name:h.name,odds:h.odds,n,condition,overall,candidate,conflicts:data.conflicts,incomplete:data.incomplete,rawCount:data.total,usedCount:data.rows.length,sourceCounts,jraTotal:jraRows.length,jraChecked,jraMismatch,jraUnverified,needsReview};
  }).sort((a,b)=>(b.candidate-a.candidate)||(b.condition??-1)-(a.condition??-1)||b.n-a.n);
  const pct=x=>x===null?"データなし":x.toFixed(1)+"%";
- box.innerHTML="<b>【お宝馬スカウター】</b><div><b>今回条件："+escapeHTML(course)+"・"+escapeHTML(surface)+"・"+distance+"m±200m</b></div>"+(ageCondition?"<div><b>対象年齢条件："+escapeHTML(ageCondition)+"</b></div>":"")+"<div class='small'>暫定抽出ルール：該当条件2走以上・着順パフォーマンス70%以上・入力オッズ5.0倍以上。能力や勝率を推定するモデルではなく、過去実績とオッズの組合せから確認対象を絞る補助機能です。</div><table><tr><th>馬名</th><th>オッズ</th><th>条件実績</th><th>条件件数</th><th>データ品質</th><th>採用データ</th><th>JRA公式入力確認</th><th>判定</th></tr>"+rows.map(x=>"<tr><td>"+escapeHTML(x.name)+"</td><td>"+(Number.isFinite(Number(x.odds))?Number(x.odds).toFixed(1):"未入力")+"</td><td>"+pct(x.condition)+"</td><td>"+x.n+"</td><td>採用 "+x.usedCount+"走／元データ "+x.rawCount+"件<div class=\'small\'>不一致除外 "+x.conflicts+"件・着順/頭数不足 "+x.incomplete+"件</div></td><td>"+Object.entries(x.sourceCounts).map(([k,v])=>escapeHTML(k)+" "+v+"走").join("／")+"</td><td>入力確認OK "+x.jraChecked+"件・要確認 "+x.jraUnverified+"件<div class='small'>JRA記録合計 "+x.jraTotal+"件／入力要確認 "+x.needsReview+"件</div></td><td>"+(x.candidate?"<span class='good'>条件実績に注目</span>":x.n<2?"データ不足":"基準未達")+"</td></tr>").join("")+"</table><div class='small'>候補が表示されなくても能力が低いという意味ではありません。出走頭数・着順が記録されたデータが少ない場合や、条件が異なる場合は抽出されません。採用対象はJRA公式の貼り付け記録のみです。JRA公式の自動照合は行わず、入力形式チェックの結果を表示します。入力要確認件数は形式チェック結果です。オッズは手入力値です。実際の期待値・利益を保証しません。</div>";
+ box.innerHTML="<b>【お宝馬スカウター】</b><div><b>今回条件："+escapeHTML(course)+"・"+escapeHTML(surface)+"・"+distance+"m±200m</b></div>"+(ageCondition?"<div><b>対象年齢条件："+escapeHTML(ageCondition)+"</b></div>":"")+"<div class='small'>暫定抽出ルール：該当条件2走以上・着順パフォーマンス70%以上・入力オッズ5.0倍以上。能力や勝率を推定するモデルではなく、過去実績とオッズの組合せから確認対象を絞る補助機能です。</div><table><tr><th>馬名</th><th>オッズ</th><th>条件実績</th><th>条件件数</th><th>データ品質</th><th>採用データ</th><th>JRA公式入力確認</th><th>判定</th></tr>"+rows.map(x=>"<tr><td>"+escapeHTML(x.name)+"</td><td>"+(Number.isFinite(Number(x.odds))?Number(x.odds).toFixed(1):"未入力")+"</td><td>"+pct(x.condition)+"</td><td>"+x.n+"</td><td>採用 "+x.usedCount+"走／元データ "+x.rawCount+"件<div class=\'small\'>不一致除外 "+x.conflicts+"件・着順/頭数不足 "+x.incomplete+"件</div></td><td>"+Object.entries(x.sourceCounts).map(([k,v])=>escapeHTML(k)+" "+v+"走").join("／")+"</td><td>入力確認OK "+x.jraChecked+"件・要確認 "+x.jraUnverified+"件<div class='small'>JRA記録合計 "+x.jraTotal+"件／入力要確認 "+x.needsReview+"件</div></td><td>"+(x.candidate?"<span class='good'>条件実績に注目</span>":x.n<2?"データ不足":x.condition!==null&&x.condition>=70&&!(Number.isFinite(Number(x.odds))&&Number(x.odds)>=5)?"オッズ基準未達":"基準未達")+"</td></tr>").join("")+"</table><div class='small'>候補が表示されなくても能力が低いという意味ではありません。出走頭数・着順が記録されたデータが少ない場合や、条件が異なる場合は抽出されません。採用対象はJRA公式の貼り付け記録のみです。JRA公式の自動照合は行わず、入力形式チェックの結果を表示します。入力要確認件数は形式チェック結果です。オッズは手入力値です。実際の期待値・利益を保証しません。</div>";
 }
 function jraClipboardHtmlToText(html){
  const source=String(html||"");
@@ -1687,25 +1691,95 @@ async function deleteHorseUnlocked(index){
  document.getElementById("predictionStatus").textContent="出走馬を変更しました。もう一度計算してください。";
  showHorses();
 }
+// 参考評価の設定・因子を分離し、馬場・血統などを後から安全に追加できる構成。
+// 現段階で有効なのはJRA公式過去走の着順パフォーマンスのみ。
+// 未取得の因子は0点扱いで補完せず、将来の追加時も取得元と確度を明示する。
+const DEFAULT_REFERENCE_RATING_SETTINGS={
+ version:1,
+ recentRunCount:5,
+ recencyWeights:[1,0.85,0.7,0.55,0.4],
+ neutralScore:50,
+ shrinkage:0.2,
+ factorWeights:{pastPerformance:1,going:0,distance:0,course:0,class:0,pedigree:0}
+};
+function getReferenceRatingSettings(){
+ const saved=loadObject("jraReferenceRatingSettingsV1");
+ const count=Number(saved.recentRunCount);
+ const weights=Array.isArray(saved.recencyWeights)?saved.recencyWeights:[];
+ return {
+  ...DEFAULT_REFERENCE_RATING_SETTINGS,
+  ...saved,
+  recentRunCount:Number.isInteger(count)?Math.max(1,Math.min(10,count)):5,
+  recencyWeights:weights.length?weights.map(Number):DEFAULT_REFERENCE_RATING_SETTINGS.recencyWeights.slice(),
+  factorWeights:{...DEFAULT_REFERENCE_RATING_SETTINGS.factorWeights,...(saved.factorWeights||{})}
+ };
+}
+// 各評価因子は「値・信頼度・根拠データ」を返す拡張ポイント。
+// データ未取得の因子は計算対象に入れない。
+function calculatePastPerformanceRating(rows,settings=DEFAULT_REFERENCE_RATING_SETTINGS){
+ const config={...DEFAULT_REFERENCE_RATING_SETTINGS,...(settings||{})};
+ const weights=Array.isArray(config.recencyWeights)?config.recencyWeights:DEFAULT_REFERENCE_RATING_SETTINGS.recencyWeights;
+ const limit=Math.max(1,Math.min(10,Number(config.recentRunCount)||5));
+ const usable=(Array.isArray(rows)?rows:[]).filter(p=>
+  p.verificationStatus!=="要確認"&&!(p.qualityNotes||[]).length&&
+  Number.isInteger(Number(p.finishPosition))&&Number(p.finishPosition)>0&&
+  Number.isInteger(Number(p.fieldSize))&&Number(p.fieldSize)>1&&
+  Number(p.finishPosition)<=Number(p.fieldSize)
+ ).slice(0,limit);
+ const neutral=Number(config.neutralScore)||50;
+ if(!usable.length)return neutral;
+ let weightedTotal=0,weightTotal=0;
+ usable.forEach((p,index)=>{
+  const weight=Number(weights[index]??weights[weights.length-1]??1);
+  if(!Number.isFinite(weight)||weight<=0)return;
+  const performance=(Number(p.fieldSize)-Number(p.finishPosition))/(Number(p.fieldSize)-1)*100;
+  weightedTotal+=Math.max(0,Math.min(100,performance))*weight;
+  weightTotal+=weight;
+ });
+ if(!weightTotal)return neutral;
+ const average=weightedTotal/weightTotal;
+ const reliability=usable.length/(usable.length+2)*Number(config.shrinkage??0.2);
+ return Number((neutral+(average-neutral)*reliability).toFixed(1));
+}
+function calculateReferenceRating(factors,settings=getReferenceRatingSettings()){
+ const definitions=[
+  {key:"pastPerformance",enabled:true},
+  {key:"going",enabled:false},
+  {key:"distance",enabled:false},
+  {key:"course",enabled:false},
+  {key:"class",enabled:false},
+  {key:"pedigree",enabled:false}
+ ];
+ const available=definitions.filter(item=>item.enabled&&factors?.[item.key]&&Number.isFinite(Number(factors[item.key].score)));
+ const totalWeight=available.reduce((sum,item)=>sum+Math.max(0,Number(settings.factorWeights?.[item.key])||0),0);
+ if(!totalWeight)return Number(settings.neutralScore)||50;
+ const weighted=available.reduce((sum,item)=>sum+Number(factors[item.key].score)*Math.max(0,Number(settings.factorWeights?.[item.key])||0),0);
+ return Number((weighted/totalWeight).toFixed(1));
+}
 function calculate(){
  if(!horses.length){alert("先にJRA公式出馬表を貼り付けてください");return;}
- const total=horses.reduce((sum,h)=>sum+Math.exp((Number(h.rating)||50)/15),0);
  horses=horses.map(h=>{
-  const probability=Math.exp((Number(h.rating)||50)/15)/total;
+  const past=getCanonicalHorsePastRows(h.name);
+  const rating=calculateReferenceRating({pastPerformance:{score:calculatePastPerformanceRating(past.rows,getReferenceRatingSettings())}},getReferenceRatingSettings());
+  return {...h,rating,pastPerformanceCount:past.rows.length};
+ });
+ const total=horses.reduce((sum,h)=>sum+Math.exp(h.rating/15),0);
+ horses=horses.map(h=>{
+  const probability=Math.exp(h.rating/15)/total;
   const odds=Number(h.odds);
   return {...h,probability,ev:Number.isFinite(odds)&&odds>0?probability*odds:null};
  });
  lastCalculated=true;
  document.getElementById("savePredictionButton").disabled=false;
- document.getElementById("predictionStatus").textContent="参考勝率を計算しました。オッズ未取得の馬は期待値を表示しません。";
+ document.getElementById("predictionStatus").textContent="JRA公式の過去走から参考評価を算出し、参考勝率を計算しました。これは暫定指標であり、実際の勝率を保証するものではありません。オッズ未取得の馬は期待値を表示しません。";
  showHorses();
 }
 function showHorses(){
  const box=document.getElementById("results");
  if(!horses.length){box.textContent="JRA公式出馬表を貼り付けてください。";renderTreasureScout();return;}
  const ageCondition=document.getElementById("raceAgeCondition")?.value||"";
- box.innerHTML=(ageCondition?"<div class=\"small\" style=\"margin-bottom:6px\">出馬表の対象年齢条件："+escapeHTML(ageCondition)+"</div>":"")+"<table><tr><th>馬名</th><th>オッズ</th><th>過去走</th><th>参考勝率</th><th>期待値</th><th>操作</th></tr>"+
- horses.map((h,i)=>`<tr><td>${h.frameNumber?h.frameNumber+"枠・":""}${h.horseNumber?h.horseNumber+"番 ":""}${escapeHTML(h.name)}<div class="small">${escapeHTML(h.jockey||"騎手未取得")}${h.carriedWeight!=null?"・"+h.carriedWeight+"kg":""}</div></td><td>${Number.isFinite(Number(h.odds))&&Number(h.odds)>0?Number(h.odds).toFixed(1):"未取得"}</td><td>${h.pastPerformanceCount||0}件${h.pastPerformanceCount?"":"（データなし）"}</td><td>${h.probability===undefined?"未計算":(h.probability*100).toFixed(1)+"%"}</td><td class="${h.ev===undefined||h.ev===null?"":h.ev>=1?"good":"bad"}">${h.ev===undefined||h.ev===null?"算出不可":h.ev.toFixed(2)}</td><td><button class="secondary" onclick="deleteHorse(${i})">削除</button></td></tr>`).join("")+"</table>";
+ box.innerHTML=(ageCondition?"<div class=\"small\" style=\"margin-bottom:6px\">出馬表の対象年齢条件："+escapeHTML(ageCondition)+"</div>":"")+"<table><tr><th>馬名</th><th>オッズ</th><th>過去走・参考評価</th><th>参考勝率</th><th>期待値</th><th>操作</th></tr>"+
+ horses.map((h,i)=>`<tr><td>${h.frameNumber?h.frameNumber+"枠・":""}${h.horseNumber?h.horseNumber+"番 ":""}${escapeHTML(h.name)}<div class="small">${escapeHTML(h.jockey||"騎手未取得")}${h.carriedWeight!=null?"・"+h.carriedWeight+"kg":""}</div></td><td>${Number.isFinite(Number(h.odds))&&Number(h.odds)>0?Number(h.odds).toFixed(1):"未取得"}</td><td>${h.pastPerformanceCount||0}件${h.pastPerformanceCount?"":"（データなし）"}${h.probability===undefined?"":`<div class="small">参考評価 ${Number(h.rating).toFixed(1)}${h.pastPerformanceCount?"":"（中立）"}</div>`}</td><td>${h.probability===undefined?"未計算":(h.probability*100).toFixed(1)+"%"}</td><td class="${h.ev===undefined||h.ev===null?"":h.ev>=1?"good":"bad"}">${h.ev===undefined||h.ev===null?"算出不可":h.ev.toFixed(2)}</td><td><button class="secondary" onclick="deleteHorse(${i})">削除</button></td></tr>`).join("")+"</table>";
  renderTreasureScout();
 }
 async function savePredictionUnlocked(){
@@ -1724,7 +1798,7 @@ async function savePredictionUnlocked(){
   ageCondition:document.getElementById("raceAgeCondition").value||null,raceClass:document.getElementById("raceClass").value||null,
   sexCondition:document.getElementById("raceSexCondition").value||null,weightCondition:document.getElementById("raceWeightCondition").value||null,  direction:document.getElementById("raceDirection").value||null,
   previousCourseLayout:document.getElementById("previousCourseLayout").value||null,courseLayout:document.getElementById("courseLayout").value||null,
-  method:"manual-rating-softmax-v1",
+  method:"jra-past-performance-softmax-v1",
   horses:horses.map(h=>({name:h.name,horseNumber:h.horseNumber||null,frameNumber:h.frameNumber||null,runningStyle:h.runningStyle||"unknown",odds:h.odds,rating:h.rating,probability:h.probability,ev:h.ev,commonMemo:h.commonMemo||"",raceMemo:h.raceMemo||"",sire:h.sire||"",damsire:h.damsire||"",blinkers:h.blinkers||"unknown"})),
   winner:null,resultAt:null
  };
