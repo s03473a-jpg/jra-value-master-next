@@ -913,3 +913,18 @@ test("JRA condition extraction keeps conditions joined to the course line", () =
     assert.equal(context.extractJraConditionText(source), expected);
   }
 });
+
+
+test("JRA race preview displays age and class together without sex or weight qualifiers", () => {
+  const helper = scripts.map(script => {
+    const match = script.match(/function formatJraRaceConditionLabel\(ageCondition,raceClass,conditionText\)\{[\s\S]*?\n\}/);
+    return match ? match[0] : "";
+  }).find(Boolean);
+  assert.ok(helper, "production race condition label formatter should exist");
+  const context = vm.createContext({ String });
+  vm.runInContext(helper, context);
+  assert.equal(context.formatJraRaceConditionLabel("3歳以上", "2勝クラス", "3歳以上 2勝クラス （混合）［指定］ 定量"), "3歳以上2勝クラス");
+  assert.equal(context.formatJraRaceConditionLabel("2歳", "未勝利", "2歳 未勝利 ［指定］ 馬齢"), "2歳未勝利");
+  assert.equal(context.formatJraRaceConditionLabel("障害3歳以上", "オープン", "障害3歳以上 オープン （国際） 定量"), "障害3歳以上オープン");
+  assert.equal(context.formatJraRaceConditionLabel("", "", "条件原文"), "条件原文");
+});
