@@ -785,7 +785,7 @@ function extractJraConditionText(raw){
 }
 function parseJraStandardResultTextToTsv(raw,options={}){
  const text=String(raw||"").replace(/\*\*/g,"");
- if(!/レース結果/.test(text)||!/ハロンタイム/.test(text)||!/コース：/.test(text)||!/枠\d+\S*\s+\d{1,2}\s+/.test(text))return null;
+ if(!/レース結果/.test(text)||!/(?:ハロンタイム|平均1F)/.test(text)||!/コース：/.test(text)||!/枠\d+\S*\s+\d{1,2}\s+/.test(text))return null;
  const clean=x=>String(x||"").replace(/\u00a0/g," ").replace(/[　]/g," ").replace(/\s+/g," ").trim();
  const lines=text.split(/\r?\n/).map(clean);
  const date=text.match(/(20\d{2})年\s*(\d{1,2})月\s*(\d{1,2})日/),course=text.match(/回(札幌|函館|福島|新潟|東京|中山|中京|京都|阪神|小倉)\d+日/),race=text.match(/(\d{1,2})レース/);
@@ -1422,10 +1422,18 @@ function jraClipboardHtmlToText(html){
 function handleJraRichPaste(event){
  const clipboard=event?.clipboardData;
  if(!clipboard||typeof clipboard.getData!=="function")return false;
- let html="";
- try{html=clipboard.getData("text/html")||"";}catch(e){}
- if(!html.trim())return false;
- const text=jraClipboardHtmlToText(html);
+ let plain="",html="";
+ try{plain=clipboard.getData("text/plain")||"";}catch(e){}
+ // JRA結果ページは通常テキスト側に行・列境界が既に保たれているため、
+ // HTML表の再シリアライズより通常テキストを優先する。
+ const isJraResult=/レース結果/.test(plain)&&/コース：/.test(plain)&&/枠\d+\S*\s+\d{1,2}\s+/.test(plain);
+ let text="";
+ if(isJraResult)text=plain.replace(/\r\n?/g,"\n").trim();
+ else{
+  try{html=clipboard.getData("text/html")||"";}catch(e){}
+  if(!html.trim())return false;
+  text=jraClipboardHtmlToText(html);
+ }
  if(!text)return false;
  const target=event.target;
  if(!target||typeof target.value!=="string")return false;
