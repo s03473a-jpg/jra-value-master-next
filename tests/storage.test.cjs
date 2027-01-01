@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "handleJraRichPaste", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -40,6 +40,50 @@ test("backup memo merge preserves non-empty local values and fills blank local e
   });
 });
 
+test("rich JRA clipboard paste prefers HTML and preserves table rows and columns", () => {
+  const parsed = { body: { innerText: "2歳\n未勝利\t［指定］\n馬齢\nコース：1,200メートル" }, querySelectorAll() { return []; } };
+  const h = vm.createContext({
+    String,
+    DOMParser: class { parseFromString() { return parsed; } },
+    Event: class { constructor(type, options) { this.type = type; this.options = options; } }
+  });
+  vm.runInContext(declarations.get("jraClipboardHtmlToText"), h);
+  vm.runInContext(declarations.get("handleJraRichPaste"), h);
+  assert.equal(h.jraClipboardHtmlToText("<table><tr><td>fixture</td></tr></table>"), "2歳\n未勝利\t［指定］\n馬齢\nコース：1,200メートル");
+
+  let prevented = false;
+  let dispatched = null;
+  const target = {
+    value: "before-after",
+    selectionStart: 7,
+    selectionEnd: 12,
+    setRangeText(value, start, end) { this.value = this.value.slice(0, start) + value + this.value.slice(end); },
+    dispatchEvent(event) { dispatched = event; }
+  };
+  const handled = h.handleJraRichPaste({
+    target,
+    clipboardData: { getData(type) { return type === "text/html" ? "<table>fixture</table>" : "plain"; } },
+    preventDefault() { prevented = true; }
+  });
+  assert.equal(handled, true);
+  assert.equal(prevented, true);
+  assert.equal(target.value, "before-2歳\n未勝利\t［指定］\n馬齢\nコース：1,200メートル");
+  assert.equal(dispatched.type, "input");
+});
+
+test("plain-text clipboard paste remains available when HTML is absent", () => {
+  const h = vm.createContext({ String });
+  vm.runInContext(declarations.get("handleJraRichPaste"), h);
+  let prevented = false;
+  const handled = h.handleJraRichPaste({
+    target: { value: "existing" },
+    clipboardData: { getData(type) { return type === "text/html" ? "" : "plain"; } },
+    preventDefault() { prevented = true; }
+  });
+  assert.equal(handled, false);
+  assert.equal(prevented, false);
+});
+
 test("JRA condition extraction preserves all condition lines through weight rule", () => {
   const h = vm.createContext({ String });
   vm.runInContext(declarations.get("extractJraConditionText"), h);
@@ -48,7 +92,10 @@ test("JRA condition extraction preserves all condition lines through weight rule
     ["メイクデビュー中山\n2歳\n\n新馬\n\n（混合）［指定］\n\n馬齢\n\nコース：1,600メートル（芝・右 外）", "2歳 新馬 （混合）［指定］ 馬齢"],
     ["3歳以上1勝クラス\n3歳以上\n\n1勝クラス\n\n（混合）［指定］\n\n定量\n\nコース：2,200メートル（芝・右 外）", "3歳以上 1勝クラス （混合）［指定］ 定量"],
     ["第149回中山大障害\n障害3歳以上\n\nオープン\n\n（国際）\n\n定量\n\nコース：4,100メートル（芝）", "障害3歳以上 オープン （国際） 定量"],
-    ["第43回ホープフルステークス\n2歳\n\nオープン\n\n（国際）牡・牝（指定）\n\n馬齢\n\nコース：2,000メートル（芝・右）", "2歳 オープン （国際）牡・牝（指定） 馬齢"]
+    ["第43回ホープフルステークス\n2歳\n\nオープン\n\n（国際）牡・牝（指定）\n\n馬齢\n\nコース：2,000メートル（芝・右）", "2歳 オープン （国際）牡・牝（指定） 馬齢"],
+    ["JRA公式レース結果 2026年12月26日 中山 3レース 2歳未勝利 2歳 未勝利 [指定] 馬齢 コース：1,200メートル（ダート・右） ハロンタイム", "2歳 未勝利 [指定] 馬齢"],
+    ["JRA公式レース結果 2026年12月26日 中山 5レース メイクデビュー中山 2歳 新馬 （混合）［指定］ 馬齢 コース：1,600メートル（芝・右） ハロンタイム", "2歳 新馬 （混合）［指定］ 馬齢"],
+    ["JRA公式レース結果 2026年12月26日 中山 7レース 3歳以上1勝クラス 3歳以上 1勝クラス （混合）［指定］ 定量 コース：2,200メートル（芝・右） ハロンタイム", "3歳以上 1勝クラス （混合）［指定］ 定量"]
   ];
   for (const [source, expected] of cases) {
     assert.equal(h.extractJraConditionText(source), expected);

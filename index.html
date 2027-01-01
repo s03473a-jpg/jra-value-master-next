@@ -754,15 +754,34 @@ function extractJraConditionText(raw){
   const classStart=/^(?:新馬|未勝利|オープン|\d+勝クラス)/;
   for(let i=0;i<lines.length;i++)if(classStart.test(normalized(lines[i])))start=i;
  }
- if(start<0)return "";
- const condition=[];
- for(let i=start;i<lines.length;i++){
-  const line=lines[i];
-  if(/^(?:ハロンタイム|上り\s*4F|コーナー通過順位|払戻金|着順|枠\d+)/.test(line))break;
-  condition.push(line);
-  if(/(?:馬齢|定量|ハンデ)/.test(line))break;
+ if(start>=0){
+  const condition=[];
+  for(let i=start;i<lines.length;i++){
+   const line=lines[i];
+   if(/^(?:ハロンタイム|上り\s*4F|コーナー通過順位|払戻金|着順|枠\d+)/.test(line))break;
+   condition.push(line);
+   if(/(?:馬齢|定量|ハンデ)/.test(line))break;
+  }
+  return condition.join(" ");
  }
- return condition.join(" ");
+ // HTMLのinnerTextではブロック要素の改行が失われ、条件欄全体が
+ // 1行に連結されることがある。その場合はコース情報より前にある
+ // 最後の年齢条件（またはクラス表記）を起点に、負担重量条件まで抽出する。
+ const flat=lines.join(" ").replace(/\s+/g," ").trim();
+ const flatNormalized=normalized(flat);
+ const agePattern=/(?:障害)?\d+歳(?:以上|以下)?/g;
+ const ageMatches=[...flatNormalized.matchAll(agePattern)];
+ let flatStart=ageMatches.length?ageMatches[ageMatches.length-1].index:-1;
+ if(flatStart<0){
+  const classPattern=/(?:新馬|未勝利|オープン|\d+勝クラス)/g;
+  const classMatches=[...flatNormalized.matchAll(classPattern)];
+  if(classMatches.length)flatStart=classMatches[classMatches.length-1].index;
+ }
+ if(flatStart<0)return "";
+ const tail=flat.slice(flatStart);
+ const weightEnd=tail.search(/(?:馬齢|定量|ハンデ)/);
+ return (weightEnd>=0?tail.slice(0,weightEnd+(/馬齢|定量|ハンデ/.exec(tail)[0].length)):tail)
+  .replace(/\s+/g," ").trim();
 }
 function parseJraStandardResultTextToTsv(raw,options={}){
  const text=String(raw||"").replace(/\*\*/g,"");
@@ -1337,6 +1356,46 @@ function renderTreasureScout(){
  const pct=x=>x===null?"データなし":x.toFixed(1)+"%";
  box.innerHTML="<b>【お宝馬スカウター】</b><div><b>今回条件："+escapeHTML(course)+"・"+escapeHTML(surface)+"・"+distance+"m±200m</b></div>"+(ageCondition?"<div><b>対象年齢条件："+escapeHTML(ageCondition)+"</b></div>":"")+"<div class='small'>暫定抽出ルール：該当条件2走以上・着順パフォーマンス70%以上・入力オッズ5.0倍以上。能力や勝率を推定するモデルではなく、過去実績とオッズの組合せから確認対象を絞る補助機能です。</div><table><tr><th>馬名</th><th>オッズ</th><th>条件実績</th><th>条件件数</th><th>データ品質</th><th>採用データ</th><th>JRA公式入力確認</th><th>判定</th></tr>"+rows.map(x=>"<tr><td>"+escapeHTML(x.name)+"</td><td>"+(Number.isFinite(Number(x.odds))?Number(x.odds).toFixed(1):"未入力")+"</td><td>"+pct(x.condition)+"</td><td>"+x.n+"</td><td>採用 "+x.usedCount+"走／元データ "+x.rawCount+"件<div class=\'small\'>不一致除外 "+x.conflicts+"件・着順/頭数不足 "+x.incomplete+"件</div></td><td>"+Object.entries(x.sourceCounts).map(([k,v])=>escapeHTML(k)+" "+v+"走").join("／")+"</td><td>入力確認OK "+x.jraChecked+"件・要確認 "+x.jraUnverified+"件<div class='small'>JRA記録合計 "+x.jraTotal+"件／入力要確認 "+x.needsReview+"件</div></td><td>"+(x.candidate?"<span class='good'>条件実績に注目</span>":x.n<2?"データ不足":"基準未達")+"</td></tr>").join("")+"</table><div class='small'>候補が表示されなくても能力が低いという意味ではありません。出走頭数・着順が記録されたデータが少ない場合や、条件が異なる場合は抽出されません。採用対象はJRA公式の貼り付け記録のみです。JRA公式の自動照合は行わず、入力形式チェックの結果を表示します。入力要確認件数は形式チェック結果です。オッズは手入力値です。実際の期待値・利益を保証しません。</div>";
 }
+function jraClipboardHtmlToText(html){
+ const source=String(html||"");
+ if(!source.trim())return "";
+ if(typeof DOMParser==="undefined")return "";
+ const parsed=new DOMParser().parseFromString(source,"text/html");
+ parsed.querySelectorAll("script,style,noscript").forEach(node=>node.remove());
+ const body=parsed.body;
+ return String(body?.innerText||body?.textContent||"")
+  .replace(/\u00a0/g," ")
+  .replace(/\r\n?/g,"\n")
+  .replace(/[ \t]+\n/g,"\n")
+  .replace(/\n{3,}/g,"\n\n")
+  .trim();
+}
+function handleJraRichPaste(event){
+ const clipboard=event?.clipboardData;
+ if(!clipboard||typeof clipboard.getData!=="function")return false;
+ let html="";
+ try{html=clipboard.getData("text/html")||"";}catch(e){}
+ if(!html.trim())return false;
+ const text=jraClipboardHtmlToText(html);
+ if(!text)return false;
+ const target=event.target;
+ if(!target||typeof target.value!=="string")return false;
+ event.preventDefault();
+ const start=Number.isInteger(target.selectionStart)?target.selectionStart:target.value.length;
+ const end=Number.isInteger(target.selectionEnd)?target.selectionEnd:start;
+ if(typeof target.setRangeText==="function")target.setRangeText(text,start,end,"end");
+ else target.value=target.value.slice(0,start)+text+target.value.slice(end);
+ if(typeof target.dispatchEvent==="function"&&typeof Event!=="undefined")target.dispatchEvent(new Event("input",{bubbles:true}));
+ return true;
+}
+function installJraRichPasteHandlers(){
+ if(typeof document==="undefined"||typeof document.querySelectorAll!=="function")return;
+ document.querySelectorAll("textarea").forEach(field=>{
+  if(field.dataset?.jraRichPasteBound)return;
+  if(field.dataset)field.dataset.jraRichPasteBound="1";
+  field.addEventListener("paste",handleJraRichPaste);
+ });
+}
 function updateEntryCardInputStatus(){
  const raw=document.getElementById("entryCardText")?.value||"";
  const status=document.getElementById("entryCardStatus");
@@ -1894,6 +1953,7 @@ async function restoreBackup(){return runReadyStorageMutation(()=>restoreBackupU
 async function deleteHorse(index){return runReadyStorageMutation(()=>deleteHorseUnlocked(index));}
 async function clearHorses(){return runReadyStorageMutation(()=>clearHorsesUnlocked());}
 
+installJraRichPasteHandlers();
 </script>
 </body>
 </html>
