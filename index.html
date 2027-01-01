@@ -769,10 +769,10 @@ function parseJraHorseName(value){
  let horseMark="";
  // JRA公式ページでは「カクガイ」が文字ではなく画像リンクとして馬名の直前に入る。
  // Markdown形式の貼り付けでも画像リンク名・URLから意味を取り出し、馬名から分離する。
- const linkedMark=name.match(/^\*{0,2}\s*\[(カクガイ|チホウ|地方)\]\(([^)]+)\)/u);
+ const linkedMark=name.match(/^\*{0,2}\s*\[(カクガイ|マルガイ|チホウ|地方)\]\(([^)]+)\)/u);
  if(linkedMark){
   const imageUrl=linkedMark[2].toLowerCase();
-  if(linkedMark[1]==="カクガイ"||/kaku[-_]?gai\.png/.test(imageUrl))horseMark="外";
+  if(/^(?:カクガイ|マルガイ)$/.test(linkedMark[1])||/(?:kaku|maru)[-_]?gai\.png/.test(imageUrl))horseMark="外";
   else if(/chiho|chihou|chihou\.png/.test(imageUrl)||linkedMark[1]==="チホウ"||linkedMark[1]==="地方")horseMark="地";
   name=name.slice(linkedMark[0].length).replace(/^\*+|\*+$/g,"").trim();
  }
