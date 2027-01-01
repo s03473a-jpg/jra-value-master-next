@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "calculatePastPerformanceRating", "calculateReferenceRating", "getReferenceRatingSettings", "calculate"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "calculatePastPerformanceRating", "isTreasureScoutCandidate", "calculateReferenceRating", "getReferenceRatingSettings", "calculate"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -974,7 +974,9 @@ test("win probability uses JRA official past-performance ratings and remains nor
     predictionStatus: { textContent: "" }
   };
   const context = vm.createContext({
-    Math, Number, horses, lastCalculated: false,\n    DEFAULT_REFERENCE_RATING_SETTINGS: { recentRunCount: 5, recencyWeights: [1, 0.85, 0.7, 0.55, 0.4], neutralScore: 50, shrinkage: 0.2, factorWeights: { pastPerformance: 1 } },\n    loadObject() { return {}; },
+    Math, Number, horses, lastCalculated: false,
+    DEFAULT_REFERENCE_RATING_SETTINGS: { recentRunCount: 5, recencyWeights: [1, 0.85, 0.7, 0.55, 0.4], neutralScore: 50, shrinkage: 0.2, factorWeights: { pastPerformance: 1 } },
+    loadObject() { return {}; },
     getCanonicalHorsePastRows(name) { return rows[name] || { rows: [], total: 0 }; },
     document: { getElementById(id) { return elements[id]; } },
     showHorses() {}, alert() {}
@@ -995,4 +997,15 @@ test("win probability uses JRA official past-performance ratings and remains nor
   assert.equal(context.lastCalculated, true);
   assert.equal(elements.savePredictionButton.disabled, false);
   assert.match(elements.predictionStatus.textContent, /暫定指標/);
+});
+
+
+test("treasure scout requires two matching runs, 70% performance, and odds of at least 5.0", () => {
+  const context = vm.createContext({ Number });
+  vm.runInContext(declarations.get("isTreasureScoutCandidate"), context);
+  assert.equal(context.isTreasureScoutCandidate(2, 70, 5), true);
+  assert.equal(context.isTreasureScoutCandidate(2, 70, 4.9), false);
+  assert.equal(context.isTreasureScoutCandidate(2, 70, null), false);
+  assert.equal(context.isTreasureScoutCandidate(1, 90, 10), false);
+  assert.equal(context.isTreasureScoutCandidate(2, 69.9, 10), false);
 });
