@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "calculatePastPerformanceRating", "calculate"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "calculatePastPerformanceRating", "calculateReferenceRating", "getReferenceRatingSettings", "calculate"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -945,7 +945,7 @@ test("past-performance and race records have separate standalone data pages", ()
 
 
 test("past-performance rating is neutral without eligible runs and shrinks small samples toward neutral", () => {
-  const context = vm.createContext({ Math, Number });
+  const context = vm.createContext({ Math, Number, DEFAULT_REFERENCE_RATING_SETTINGS: { recentRunCount: 5, recencyWeights: [1, 0.85, 0.7, 0.55, 0.4], neutralScore: 50, shrinkage: 0.2 } });
   vm.runInContext(declarations.get("calculatePastPerformanceRating"), context);
   assert.equal(context.calculatePastPerformanceRating([]), 50);
   assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 1, fieldSize: 10 }]), 53.3);
@@ -954,6 +954,8 @@ test("past-performance rating is neutral without eligible runs and shrinks small
   assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 1, fieldSize: 1 }]), 50);
   assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 1, fieldSize: 10, verificationStatus: "要確認" }]), 50);
   assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 1, fieldSize: 10, qualityNotes: ["着順要確認"] }]), 50);
+  assert.equal(context.calculatePastPerformanceRating(Array.from({ length: 6 }, (_, i) => ({ finishPosition: i === 5 ? 10 : 1, fieldSize: 10 })), { recentRunCount: 5, recencyWeights: [1, 0.85, 0.7, 0.55, 0.4], neutralScore: 50, shrinkage: 0.2 }), 53.3);
+  assert.equal(context.calculatePastPerformanceRating([{ finishPosition: 1, fieldSize: 10 }], { recentRunCount: 1, recencyWeights: [1], neutralScore: 50, shrinkage: 0.2 }), 53.3);
 });
 
 test("win probability uses JRA official past-performance ratings and remains normalized", () => {
@@ -972,12 +974,14 @@ test("win probability uses JRA official past-performance ratings and remains nor
     predictionStatus: { textContent: "" }
   };
   const context = vm.createContext({
-    Math, Number, horses, lastCalculated: false,
+    Math, Number, horses, lastCalculated: false,\n    DEFAULT_REFERENCE_RATING_SETTINGS: { recentRunCount: 5, recencyWeights: [1, 0.85, 0.7, 0.55, 0.4], neutralScore: 50, shrinkage: 0.2, factorWeights: { pastPerformance: 1 } },\n    loadObject() { return {}; },
     getCanonicalHorsePastRows(name) { return rows[name] || { rows: [], total: 0 }; },
     document: { getElementById(id) { return elements[id]; } },
     showHorses() {}, alert() {}
   });
   vm.runInContext(declarations.get("calculatePastPerformanceRating"), context);
+  vm.runInContext(declarations.get("calculateReferenceRating"), context);
+  vm.runInContext(declarations.get("getReferenceRatingSettings"), context);
   vm.runInContext(declarations.get("calculate"), context);
   context.calculate();
   const result = JSON.parse(JSON.stringify(context.horses));
