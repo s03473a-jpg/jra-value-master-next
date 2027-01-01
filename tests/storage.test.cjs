@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "handleJraRichPaste", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -38,6 +38,50 @@ test("backup memo merge preserves non-empty local values and fills blank local e
     "Both blank": "backup text",
     "Local non-empty": "keep this"
   });
+});
+
+test("rich JRA clipboard paste prefers HTML and preserves table rows and columns", () => {
+  const parsed = { body: { innerText: "2歳\\n未勝利\\t［指定］\\n馬齢\\nコース：1,200メートル" }, querySelectorAll() { return { remove() {} }; } };
+  const h = vm.createContext({
+    String,
+    DOMParser: class { parseFromString() { return parsed; } },
+    Event: class { constructor(type, options) { this.type = type; this.options = options; } }
+  });
+  vm.runInContext(declarations.get("jraClipboardHtmlToText"), h);
+  vm.runInContext(declarations.get("handleJraRichPaste"), h);
+  assert.equal(h.jraClipboardHtmlToText("<table><tr><td>fixture</td></tr></table>"), "2歳\\n未勝利\\t［指定］\\n馬齢\\nコース：1,200メートル");
+
+  let prevented = false;
+  let dispatched = null;
+  const target = {
+    value: "before-after",
+    selectionStart: 7,
+    selectionEnd: 12,
+    setRangeText(value, start, end) { this.value = this.value.slice(0, start) + value + this.value.slice(end); },
+    dispatchEvent(event) { dispatched = event; }
+  };
+  const handled = h.handleJraRichPaste({
+    target,
+    clipboardData: { getData(type) { return type === "text/html" ? "<table>fixture</table>" : "plain"; } },
+    preventDefault() { prevented = true; }
+  });
+  assert.equal(handled, true);
+  assert.equal(prevented, true);
+  assert.equal(target.value, "before2歳\\n未勝利\\t［指定］\\n馬齢\\nコース：1,200メートル");
+  assert.equal(dispatched.type, "input");
+});
+
+test("plain-text clipboard paste remains available when HTML is absent", () => {
+  const h = vm.createContext({ String });
+  vm.runInContext(declarations.get("handleJraRichPaste"), h);
+  let prevented = false;
+  const handled = h.handleJraRichPaste({
+    target: { value: "existing" },
+    clipboardData: { getData(type) { return type === "text/html" ? "" : "plain"; } },
+    preventDefault() { prevented = true; }
+  });
+  assert.equal(handled, false);
+  assert.equal(prevented, false);
 });
 
 test("JRA condition extraction preserves all condition lines through weight rule", () => {
