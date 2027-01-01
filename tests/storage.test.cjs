@@ -7,7 +7,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
+const required = new Set(["extractJraConditionText", "mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -38,6 +38,20 @@ test("backup memo merge preserves non-empty local values and fills blank local e
     "Both blank": "backup text",
     "Local non-empty": "keep this"
   });
+});
+
+test("JRA race condition text is preserved verbatim instead of normalized", () => {
+  const h = vm.createContext({ String });
+  vm.runInContext(declarations.get("extractJraConditionText"), h);
+  const cases = [
+    ["2歳 未勝利 [指定] 馬齢", "2歳 未勝利 [指定] 馬齢"],
+    ["2歳 未勝利 （混合）［指定］ 馬齢", "2歳 未勝利 （混合）［指定］ 馬齢"],
+    ["2歳 オープン （国際）牡・牝（指定） 馬齢", "2歳 オープン （国際）牡・牝（指定） 馬齢"],
+    ["障害3歳以上 オープン （国際） 定量", "障害3歳以上 オープン （国際） 定量"]
+  ];
+  for (const [source, expected] of cases) {
+    assert.equal(h.extractJraConditionText(source), expected);
+  }
 });
 
 test("all inline JavaScript blocks in the app parse successfully", () => {
