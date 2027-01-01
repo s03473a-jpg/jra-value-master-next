@@ -654,7 +654,7 @@ test("multi-key writes are refused when IndexedDB is unavailable instead of rely
 
 test("JRA original condition wording is extracted without normalization", () => {
   const helper = scripts.map(script => {
-    const match = script.match(/function extractJraConditionText\\(raw\\)\\{[\\s\\S]*?\\n\\}/);
+    const match = script.match(/function extractJraConditionText\(raw\)\{[\s\S]*?\n\}/);
     return match ? match[0] : "";
   }).find(Boolean);
   assert.ok(helper, "production JRA condition extractor should exist");
