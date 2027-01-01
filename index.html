@@ -218,6 +218,13 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 <div id="results">馬を登録してください。</div>
 <button type="button" class="secondary" onclick="clearHorses()">登録した出馬表をクリア</button>
 <div id="treasureScout" class="status"><b>【お宝馬スカウター】</b><div>出走馬を登録すると、保存済み過去走から今回条件の注目候補を確認できます。</div></div>
+<details class="card" id="pedigreeAnalysisSection">
+<summary><strong>血統分析</strong></summary>
+<div style="margin-top:12px">
+<div class="small">貼り付け済み出走馬の父・母・母父を使い、今回の出走馬内で血統構成を整理します。JRA公式の元データや過去走データは変更しません。</div>
+<div id="pedigreeAnalysis" class="status">出走馬を登録すると血統構成を表示します。</div>
+</div>
+</details>
 <button onclick="calculate()">勝率・期待値を計算</button>
 <button id="savePredictionButton" onclick="savePrediction()" disabled>この予測を保存</button>
 <div id="predictionStatus" class="status">計算後に予測を保存できます。</div>
@@ -295,7 +302,7 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 ・予測結果を使った自動学習・モデル更新は行いません。<br><br>
 <b>【現在未対応の機能】</b><br>
 ・JRA公式サイトからの自動データ取得や自動照合。データ登録は公式ページの内容をコピーして貼り付ける方式です。<br>
-・結果データによる自動学習、血統別・馬具変更別の成績集計や適性判定などの高度な統計分析。<br>
+・結果データによる自動学習、血統別・馬具変更別の成績集計や、過去成績と結びつけた血統適性判定。血統分析では現在、登録済みの父・母・母父の構成を整理して表示します。<br>
 ・オッズが出馬表に含まれない場合の期待値計算。<br>
 </div>
 </div>
@@ -1762,11 +1769,37 @@ function calculate(){
 }
 function showHorses(){
  const box=document.getElementById("results");
- if(!horses.length){box.textContent="JRA公式出馬表を貼り付けてください。";renderTreasureScout();return;}
+ if(!horses.length){box.textContent="JRA公式出馬表を貼り付けてください。";renderPedigreeAnalysis();renderTreasureScout();return;}
  const ageCondition=document.getElementById("raceAgeCondition")?.value||"";
  box.innerHTML=(ageCondition?"<div class=\"small\" style=\"margin-bottom:6px\">出馬表の対象年齢条件："+escapeHTML(ageCondition)+"</div>":"")+"<table><tr><th>馬名</th><th>オッズ</th><th>過去走</th><th>参考勝率</th><th>期待値</th><th>操作</th></tr>"+
  horses.map((h,i)=>`<tr><td>${h.frameNumber?h.frameNumber+"枠・":""}${h.horseNumber?h.horseNumber+"番 ":""}${escapeHTML(h.name)}<div class="small">${escapeHTML(h.jockey||"騎手未取得")}${h.carriedWeight!=null?"・"+h.carriedWeight+"kg":""}</div>${h.sire||h.dam||h.damsire?`<div class="small">父：${escapeHTML(h.sire||"未取得")}／母：${escapeHTML(h.dam||"未取得")}／母父：${escapeHTML(h.damsire||"未取得")}</div>`:""}</td><td>${Number.isFinite(Number(h.odds))&&Number(h.odds)>0?Number(h.odds).toFixed(1):"未取得"}</td><td>${h.pastPerformanceCount||0}件${h.pastPerformanceCount?"":"（データなし）"}</td><td>${h.probability===undefined?"未計算":(h.probability*100).toFixed(1)+"%"}</td><td class="${h.ev===undefined||h.ev===null?"":h.ev>=1?"good":"bad"}">${h.ev===undefined||h.ev===null?"算出不可":h.ev.toFixed(2)}</td><td><button class="secondary" onclick="deleteHorse(${i})">削除</button></td></tr>`).join("")+"</table>";
+
+ renderPedigreeAnalysis();
  renderTreasureScout();
+}
+function renderPedigreeAnalysis(){
+ const host=document.getElementById("pedigreeAnalysis");if(!host)return;
+ if(!horses.length){host.textContent="出走馬を登録すると血統構成を表示します。";return;}
+ const countBy=key=>{
+  const map=new Map();
+  horses.forEach(h=>{const value=String(h[key]||"").trim();if(!value)return;map.set(value,(map.get(value)||0)+1);});
+  return [...map.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],"ja"));
+ };
+ const sire=countBy("sire"),damsire=countBy("damsire");
+ const knownSire=horses.filter(h=>String(h.sire||"").trim()).length;
+ const knownDam=horses.filter(h=>String(h.dam||"").trim()).length;
+ const knownDamsire=horses.filter(h=>String(h.damsire||"").trim()).length;
+ const group=(label,items)=>{
+  if(!items.length)return '<div class="small">'+label+'：取得できたデータはありません。</div>';
+  return '<div style="margin-top:8px"><b>'+label+'</b><ul style="margin:4px 0 8px 20px">'+items.map(([name,n])=>'<li>'+escapeHTML(name)+'：'+n+'頭</li>').join("")+'</ul></div>';
+ };
+ const rows=horses.slice().sort((a,b)=>(Number(a.horseNumber)||99)-(Number(b.horseNumber)||99)).map(h=>
+  '<tr><td>'+escapeHTML(String(h.horseNumber??"—"))+'</td><td>'+escapeHTML(h.name||"")+'</td><td>'+escapeHTML(h.sire||"未取得")+'</td><td>'+escapeHTML(h.dam||"未取得")+'</td><td>'+escapeHTML(h.damsire||"未取得")+'</td></tr>'
+ ).join("");
+ host.innerHTML='<div><b>血統データ取得状況</b>：父 '+knownSire+'/'+horses.length+'頭・母 '+knownDam+'/'+horses.length+'頭・母父 '+knownDamsire+'/'+horses.length+'頭</div>'+
+ group("父の構成（出走馬内）",sire)+group("母父の構成（出走馬内）",damsire)+
+ '<div class="small" style="margin-top:10px">出走馬一覧（登録内容）</div><div style="overflow-x:auto"><table><tr><th>馬番</th><th>馬名</th><th>父</th><th>母</th><th>母父</th></tr>'+rows+'</table></div>'+
+ '<div class="small" style="margin-top:8px">※これは登録された血統情報の整理です。父系・母父系の頭数比較だけでコース適性や好走確率を断定しません。適性評価には、血統と過去の競走成績を結びつけた検証データが別途必要です。</div>';
 }
 async function savePredictionUnlocked(){
  if(!lastCalculated||!horses.length){alert("先に勝率・期待値を計算してください。");return;}
