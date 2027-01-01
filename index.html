@@ -953,6 +953,32 @@ function parseSingleJraPrintPageToTsv(raw,options={}){
 }
 function parseJraPrintPageToTsv(raw){
  const source=String(raw||"");
+ // 1日分をまとめてコピーしたJRA結果ページは、開催日見出しが最初の1回だけ。
+ // 「1レース」「2レース」…の境界で分割し、開催共通情報を各レースへ引き継ぐ。
+ const raceStarts=[];const raceRe=/(?:^|\n)\s*(\d{1,2})レース\s*(?=\n|$)/g;
+ let raceMatch;while((raceMatch=raceRe.exec(source))!==null){
+  const offset=raceMatch.index+(source[raceMatch.index]==="\n"?1:0);
+  raceStarts.push({index:offset,number:Number(raceMatch[1])});
+ }
+ if(raceStarts.length>1){
+  const eventHeader=source.slice(0,raceStarts[0].index);
+  const outputs=[];let commonHeader=null;
+  for(let i=0;i<raceStarts.length;i++){
+   const section=eventHeader+source.slice(raceStarts[i].index,raceStarts[i+1]?.index??source.length);
+   const parsed=parseSingleJraPrintPageToTsv(section,{allowTrailingText:true});
+   if(!parsed)continue;
+   const rows=parsed.split(/\r?\n/).map(line=>line.split("\t"));if(rows.length<2)continue;
+   if(!commonHeader)commonHeader=rows[0];
+   const headerIndex=rows[0].indexOf("レース番号");
+   rows.slice(1).forEach(row=>{
+    while(row.length<rows[0].length)row.push("");
+    if(headerIndex>=0)row[headerIndex]=String(raceStarts[i].number);
+    outputs.push(row);
+   });
+  }
+  parsedJraPrintRaceLapTimes=[];parsedJraPrintRaceLast4F=null;parsedJraPrintRaceLast3F=null;
+  return outputs.length&&commonHeader?[commonHeader.join("\t"),...outputs.map(row=>row.join("\t"))].join("\n"):null;
+ }
  const starts=[];const re=/20\d{2}年\s*\d{1,2}月\s*\d{1,2}日[^\n]*回(?:札幌|函館|福島|新潟|東京|中山|中京|京都|阪神|小倉)\d+日/g;
  let m;while((m=re.exec(source))!==null)starts.push(m.index);
  if(starts.length<=1)return parseSingleJraPrintPageToTsv(source,{allowTrailingText:true});
@@ -961,12 +987,11 @@ function parseJraPrintPageToTsv(raw){
  for(const section of sections){
   const parsed=parseSingleJraPrintPageToTsv(section,{allowTrailingText:true});if(!parsed)continue;
   const rows=parsed.split(/\r?\n/).map(line=>line.split("\t"));if(rows.length<2)continue;
-  if(!commonHeader)commonHeader=[...rows[0],"レース全体上り4F","レース全体上り3F"];
-  const lap=parsedJraPrintRaceLapTimes.join(","),f4=parsedJraPrintRaceLast4F??"",f3=parsedJraPrintRaceLast3F??"";
-  rows.slice(1).forEach(row=>{while(row.length<rows[0].length)row.push("");row[rows[0].indexOf("ラップタイム")]=lap;outputs.push([...row,f4,f3]);});
+  if(!commonHeader)commonHeader=rows[0];
+  rows.slice(1).forEach(row=>{while(row.length<rows[0].length)row.push("");outputs.push(row);});
  }
  parsedJraPrintRaceLapTimes=[];parsedJraPrintRaceLast4F=null;parsedJraPrintRaceLast3F=null;
- return outputs.length?[commonHeader.join("\t"),...outputs.map(r=>r.join("\t"))].join("\n"):null;
+ return outputs.length&&commonHeader?[commonHeader.join("\t"),...outputs.map(row=>row.join("\t"))].join("\n"):null;
 }
 function clearPastPerformance12BulkInput(){
  const input=document.getElementById("pastBulk12Text"),status=document.getElementById("pastBulk12Status");
@@ -1363,10 +1388,34 @@ function jraClipboardHtmlToText(html){
  const parsed=new DOMParser().parseFromString(source,"text/html");
  parsed.querySelectorAll("script,style,noscript").forEach(node=>node.remove());
  const body=parsed.body;
- return String(body?.innerText||body?.textContent||"")
+ if(!body)return "";
+ // DOMParserで作った文書のinnerTextは、ブラウザによって表セルの区切りを失う。
+ // DOMツリーをたどり、表は「行=改行・セル=タブ」として明示的にテキスト化する。
+ const serialize=node=>{
+  if(!node)return "";
+  if(node.nodeType===3)return String(node.nodeValue||"");
+  if(node.nodeType!==1)return Array.from(node.childNodes||[]).map(serialize).join("");
+  const tag=String(node.tagName||"").toUpperCase();
+  if(["SCRIPT","STYLE","NOSCRIPT"].includes(tag))return "";
+  const children=Array.from(node.childNodes||[]);
+  if(tag==="BR")return "\n";
+  if(tag==="TR"){
+   const cells=children.filter(child=>["TD","TH"].includes(String(child.tagName||"").toUpperCase()));
+   if(cells.length)return cells.map(cell=>childrenText(cell).replace(/\s+/g," ").trim()).join("\t")+"\n";
+  }
+  const content=children.map(serialize).join("");
+  if(["P","DIV","SECTION","ARTICLE","HEADER","FOOTER","LI","H1","H2","H3","H4","H5","H6"].includes(tag))return "\n"+content+"\n";
+  return content;
+ };
+ const childrenText=node=>Array.from(node.childNodes||[]).map(serialize).join("");
+ // 古い簡易DOMテスト環境などchildNodesを持たない場合だけ従来値にフォールバックする。
+ const raw=body.childNodes?serialize(body):String(body.innerText||body.textContent||"");
+ return String(raw)
   .replace(/\u00a0/g," ")
   .replace(/\r\n?/g,"\n")
-  .replace(/[ \t]+\n/g,"\n")
+  .replace(/[ \f\v]+/g," ")
+  .replace(/ *\t */g,"\t")
+  .replace(/ *\n */g,"\n")
   .replace(/\n{3,}/g,"\n\n")
   .trim();
 }
