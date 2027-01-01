@@ -199,7 +199,7 @@ test("JRA obstacle result without a ハロンタイム line is still parsed", ()
   }
   const result = context.parseJraPrintPageToTsv(source);
   assert.ok(result, "obstacle result should produce tabular data without ハロンタイム");
-  const rows = result.split(/\\r?\\n/).map(line => line.split("\\t"));
+  const rows = result.split(/\r?\n/).map(line => line.split("\t"));
   const header = rows[0];
   assert.equal(rows[1][header.indexOf("レース番号")], "10");
   assert.equal(rows[1][header.indexOf("馬名")], "スマイルスルー");
