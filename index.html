@@ -466,6 +466,11 @@ async function persistBatch(entries){
  const items=entries.map(([key,value])=>({key,value}));
  if(!items.length)return true;
  if(!appStorageReady){
+  // IndexedDBが利用できないlocalStorageフォールバックでは、複数キーの完全な原子性を保証できないため拒否する。
+  if(!appStorageDb&&items.length>1){
+   alert("IndexedDBを利用できないため、一括保存・復元は安全に実行できません。データ保護のため操作を中止しました。");
+   return false;
+  }
   const oldValues=new Map();
   try{
    for(const item of items){oldValues.set(item.key,localStorage.getItem(item.key));localStorage.setItem(item.key,JSON.stringify(item.value));}
