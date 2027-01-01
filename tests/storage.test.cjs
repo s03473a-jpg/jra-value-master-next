@@ -237,12 +237,12 @@ test("JRA result parser has no fixed 190-horse row limit", () => {
   }
   const result = context.parseJraPrintPageToTsv(source);
   assert.ok(result, "200-row JRA result should be converted");
-  const rows = result.split(/\\r?\\n/);
+  const rows = result.split(/\r?\n/);
   assert.equal(rows.length - 1, 200, "all 200 horse rows should be retained");
-  const header = rows[0].split("\\t");
+  const header = rows[0].split("\t");
   const horseIndex = header.indexOf("馬名");
-  assert.equal(rows[1].split("\\t")[horseIndex], "テストホース001");
-  assert.equal(rows[200].split("\\t")[horseIndex], "テストホース200");
+  assert.equal(rows[1].split("\t")[horseIndex], "テストホース001");
+  assert.equal(rows[200].split("\t")[horseIndex], "テストホース200");
 });
 
 test("all inline JavaScript blocks in the app parse successfully", () => {
