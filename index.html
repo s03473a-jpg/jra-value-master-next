@@ -1811,7 +1811,7 @@ function renderPedigreeAnalysis(){
   return '<div style="margin-top:8px"><b>'+label+'</b><ul style="margin:4px 0 8px 20px">'+items.map(([name,n])=>'<li>'+escapeHTML(name)+'：'+n+'頭</li>').join("")+'</ul></div>';
  };
  const rows=horses.slice().sort((a,b)=>(Number(a.horseNumber)||99)-(Number(b.horseNumber)||99)).map(h=>
-  '<tr><td>'+escapeHTML(String(h.horseNumber??"—"))+'</td><td>'+escapeHTML(h.name||"")+'</td><td>'+escapeHTML(h.sire||"未取得")+'</td><td>'+escapeHTML(h.dam||"未取得")+'</td><td>'+escapeHTML(h.damsire||"未取得")+'</td></tr>'
+  '<tr><td>'+escapeHTML(String(h.horseNumber??"—"))+'</td><td>'+horseProfileLink(h.name)+'</td><td>'+escapeHTML(h.sire||"未取得")+'</td><td>'+escapeHTML(h.dam||"未取得")+'</td><td>'+escapeHTML(h.damsire||"未取得")+'</td></tr>'
  ).join("");
  const course=document.getElementById("course")?.value||"";
  const surface=document.getElementById("surface")?.value||"";
