@@ -56,6 +56,8 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 <section id="pastDataPage" class="data-page-view" aria-hidden="true">
  <div class="data-page-header"><button type="button" class="data-page-back" onclick="closeDataPage()">← 戻る</button><h2>過去走データ <span id="pastDataPageCount">0件</span></h2></div>
  <div id="pastPerformanceEditPanel" class="status" style="display:none"></div>
+ <label class="small" for="pastPerformanceNameFilter">馬名で検索</label>
+ <input id="pastPerformanceNameFilter" type="search" placeholder="馬名を入力（部分一致）" autocomplete="off" oninput="renderPastPerformanceList()">
  <div id="pastPerformanceList" class="small" style="margin-top:10px">まだ過去走データはありません。</div>
  <button class="secondary" onclick="exportPastPerformancesCSV()">過去走データをCSV保存</button>
  <div class="small">保存済みデータは各記録の「編集」から修正できます。追加はJRA公式結果の貼り付け欄から行えます。</div>
@@ -1224,7 +1226,7 @@ async function importPastPerformanceBulkUnlocked(){
 }
 function editPastPerformance(id){
  const p=pastPerformances.find(x=>x.id===id);if(!p)return;
- const fields=[["horseName","馬名"],["raceDate","レース日"],["course","競馬場"],["surface","芝ダート"],["distance","距離(m)"],["finishPosition","着順"],["fieldSize","出走頭数"],["frameNumber","枠番"],["horseNumber","馬番"],["going","馬場状態"],["carriedWeight","斤量"],["jockey","騎手"],["raceTime","走破タイム"],["last3F","上がり3F"],["cornerOrder","コーナー通過順位"],["trainer","調教師"],["winPopularity","単勝人気"],["blinkers","ブリンカー"]];
+ const fields=[["horseName","馬名"],["sexAge","性齢（牡・牝・セン／年齢）"],["raceDate","レース日"],["course","競馬場"],["surface","芝ダート"],["distance","距離(m)"],["finishPosition","着順"],["fieldSize","出走頭数"],["frameNumber","枠番"],["horseNumber","馬番"],["going","馬場状態"],["carriedWeight","斤量"],["jockey","騎手"],["raceTime","走破タイム"],["last3F","上がり3F"],["cornerOrder","コーナー通過順位"],["trainer","調教師"],["winPopularity","単勝人気"],["blinkers","ブリンカー"]];
  const panel=document.getElementById("pastPerformanceEditPanel");
  panel.dataset.recordId=id;
  panel.innerHTML="<b>過去走データを編集</b><div class='small'>値を修正して「変更を保存」を押してください。入力内容を再チェックして保存します。JRA公式の貼り付け記録は自動照合の対象外です。</div>"+fields.map(([key,label])=>"<label class='small' for='pastEdit_"+key+"'>"+label+"</label><input id='pastEdit_"+key+"' data-field='"+key+"' value='"+escapeHTML(p[key]??"")+"' placeholder='"+label+"'>").join("")+"<button type='button' onclick='savePastPerformanceEdit()'>変更を保存</button><button type='button' class='secondary' onclick='cancelPastPerformanceEditPanel()'>キャンセル</button>";
@@ -1379,7 +1381,15 @@ function renderPastPerformanceList(){
 
  renderTreasureScout();
  if(!pastPerformances.length){list.textContent="まだ過去走データはありません。";return;}
- list.innerHTML="<div style='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0'><label><input type='checkbox' onchange='togglePastDeleteSelection(this.checked)'> 全選択</label><button class='secondary' onclick='deleteSelectedPastPerformances()'>選択した過去走を削除</button></div>"+pastPerformances.map(p=>"<div class='status'><label><input class='past-delete-check' type='checkbox' value='"+escapeHTML(p.id)+"'> <b>"+escapeHTML(p.horseName)+"</b></label>｜"+escapeHTML(p.raceDate)+"｜"+escapeHTML(p.course)+" "+escapeHTML(p.surface)+" "+escapeHTML(p.distance)+"m｜着順 "+escapeHTML(p.finishPosition??"未記録")+"｜出典 "+escapeHTML(p.source?.name||"不明")+"<div class='small'>入力確認："+escapeHTML(p.verificationStatus||"未チェック")+(p.qualityNotes?.length?"｜"+escapeHTML(p.qualityNotes.join("・")):"")+"</div><div style='display:flex;gap:8px;margin-top:8px'><button class='secondary' onclick='editPastPerformance("+JSON.stringify(p.id)+")'>編集</button><button class='secondary' onclick='deletePastPerformance("+JSON.stringify(p.id)+")'>削除</button></div></div>").join("");
+ const nameFilter=document.getElementById("pastPerformanceNameFilter")?.value.trim().toLocaleLowerCase("ja")||"";
+ const filteredPastPerformances=nameFilter?pastPerformances.filter(p=>String(p.horseName||"").toLocaleLowerCase("ja").includes(nameFilter)):pastPerformances;
+ const filterSummary="<div class='small'>表示 "+filteredPastPerformances.length+"件／全 "+pastPerformances.length+"件</div>";
+ if(!filteredPastPerformances.length){list.innerHTML=filterSummary+"<div class='status'>「"+escapeHTML(nameFilter)+"」に一致する馬名の過去走データはありません。</div>";return;}
+ const horseGroups=new Map();
+ filteredPastPerformances.forEach(p=>{const key=String(p.horseName||"（馬名未登録）");if(!horseGroups.has(key))horseGroups.set(key,[]);horseGroups.get(key).push(p);});
+ const groupSummary="<div class='small'>馬 "+horseGroups.size+"頭／過去走 "+filteredPastPerformances.length+"件</div>";
+ const groupHtml=Array.from(horseGroups.entries()).map(([horseName,records])=>"<section class='status' style='margin:8px 0'><div style='font-weight:bold;margin-bottom:8px'>"+escapeHTML(horseName)+" <span class='small'>（"+records.length+"走）</span></div>"+records.map(p=>"<div style='border-top:1px solid var(--border-color,#ccc);padding:8px 0'><label><input class='past-delete-check' type='checkbox' value='"+escapeHTML(p.id)+"'> <b>"+escapeHTML(p.raceDate)+"</b></label>｜"+escapeHTML(p.course)+" "+escapeHTML(p.surface)+" "+escapeHTML(p.distance)+"m｜着順 "+escapeHTML(p.finishPosition??"未記録")+"｜出典 "+escapeHTML(p.source?.name||"不明")+"<div class='small'>入力確認："+escapeHTML(p.verificationStatus||"未チェック")+(p.qualityNotes?.length?"｜"+escapeHTML(p.qualityNotes.join("・")):"")+"</div><div style='display:flex;gap:8px;margin-top:8px'><button class='secondary' onclick='editPastPerformance("+JSON.stringify(p.id)+")'>編集</button><button class='secondary' onclick='deletePastPerformance("+JSON.stringify(p.id)+")'>削除</button></div></div>").join("")+"</section>").join("");
+ list.innerHTML=filterSummary+groupSummary+"<div style='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0'><label><input type='checkbox' onchange='togglePastDeleteSelection(this.checked)'> 全選択</label><button class='secondary' onclick='deleteSelectedPastPerformances()'>選択した過去走を削除</button></div>"+groupHtml;
 }
 // ランキング用の採用判定。
 // 出走頭数は過去走レコードを優先し、欠けている場合のみ
