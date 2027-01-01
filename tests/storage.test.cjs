@@ -8,7 +8,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -102,6 +102,54 @@ test("JRA result clipboard paste prefers plain text over rich HTML", () => {
   assert.equal(handled, true);
   assert.equal(prevented, true);
   assert.equal(target.value, plain);
+});
+
+test("JRA entry clipboard paste prefers structured plain text over flattened HTML", () => {
+  const plain = [
+    "2026年12月27日（日曜） 5回中山8日",
+    "発走時刻：15時40分",
+    "11レース",
+    "第71回有馬記念GⅠ",
+    "3歳以上 オープン （国際）（指定） 定量 コース：2,500メートル（芝・右）",
+    "枠1白\t1",
+    "クロワデュノール",
+    "父：キタサンブラック",
+    "母：ライジングクロス",
+    "(母の父：Cape Cross)",
+    "牡4/青鹿",
+    "58.0kg",
+    "C.デムーロ",
+    "枠1白\t2",
+    "ダノンデサイル",
+    "父：エピファネイア",
+    "母：トップデサイル",
+    "(母の父：Congrats)",
+    "牡5/栗",
+    "58.0kg",
+    "戸崎 圭太"
+  ].join("\n");
+  const h = vm.createContext({ String, DOMParser: class { parseFromString() { return { body: { innerText: "flattened HTML row" }, querySelectorAll() {} }; } } });
+  vm.runInContext(declarations.get("jraClipboardHtmlToText"), h);
+  vm.runInContext(declarations.get("handleJraRichPaste"), h);
+  const target = { value: "", selectionStart: 0, selectionEnd: 0, setRangeText(value) { this.value = value; } };
+  let prevented = false;
+  assert.equal(h.handleJraRichPaste({
+    target,
+    clipboardData: { getData(type) { return type === "text/plain" ? plain : type === "text/html" ? "<table>flattened</table>" : ""; } },
+    preventDefault() { prevented = true; }
+  }), true);
+  assert.equal(prevented, true);
+  assert.equal(target.value, plain);
+  h.document = { getElementById(id) { return id === "entryCardText" ? { value: plain } : null; } };
+  vm.runInContext(declarations.get("extractJraPedigreeFromBlock"), h);
+  vm.runInContext(declarations.get("entryCardRows"), h);
+  const result = h.entryCardRows();
+  assert.equal(result.error, undefined);
+  assert.equal(result.entries.length, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.entries.map(x => [x.name, x.sire, x.dam, x.damsire]))), [
+    ["クロワデュノール", "キタサンブラック", "ライジングクロス", "Cape Cross"],
+    ["ダノンデサイル", "エピファネイア", "トップデサイル", "Congrats"]
+  ]);
 });
 
 test("plain-text clipboard paste remains available when HTML is absent", () => {
