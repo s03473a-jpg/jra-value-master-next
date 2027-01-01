@@ -1439,7 +1439,7 @@ function renderTreasureScout(){
  if(!horses.length){box.innerHTML="<b>【お宝馬スカウター】</b><div>出走馬を登録すると、保存済み過去走から今回条件の注目候補を確認できます。</div>";return;}
  const course=document.getElementById("course").value,surface=document.getElementById("surface").value,distance=getSelectedDistance();
  const ageCondition=document.getElementById("raceAgeCondition")?.value||"";
- if(!distance){box.innerHTML="<b>【お宝馬スカウター】</b>"+(ageCondition?"<div>対象年齢条件："+escapeHTML(ageCondition)+"</div>":"")+"<div>出走馬 "+horses.length+"頭を登録済みです。距離が未設定のため過去走との条件照合は保留しています。</div><ol>"+horses.map(h=>"<li>"+escapeHTML(h.name)+"</li>").join("")+"</ol><div>上のレース条件で距離を選択すると、過去走との相性評価を表示します。</div>";return;}
+ if(!distance){box.innerHTML="<b>【お宝馬スカウター】</b>"+(ageCondition?"<div>対象年齢条件："+escapeHTML(ageCondition)+"</div>":"")+"<div>出走馬 "+horses.length+"頭を登録済みです。距離が未設定のため過去走との条件照合は保留しています。</div><ol>"+horses.map(h=>"<li>"+horseProfileLink(h.name)+"</li>").join("")+"</ol><div>上のレース条件で距離を選択すると、過去走との相性評価を表示します。</div>";return;}
  const score=p=>(Number(p.fieldSize)-Number(p.finishPosition))/(Number(p.fieldSize)-1)*100;
  const avg=list=>list.length?list.reduce((n,p)=>n+score(p),0)/list.length:null;
  const rows=horses.map(h=>{
@@ -1789,7 +1789,7 @@ function showHorses(){
  if(!horses.length){box.textContent="JRA公式出馬表を貼り付けてください。";renderPedigreeAnalysis();renderTreasureScout();return;}
  const ageCondition=document.getElementById("raceAgeCondition")?.value||"";
  box.innerHTML=(ageCondition?"<div class=\"small\" style=\"margin-bottom:6px\">出馬表の対象年齢条件："+escapeHTML(ageCondition)+"</div>":"")+"<table><tr><th>馬名</th><th>オッズ</th><th>過去走</th><th>参考勝率</th><th>期待値</th><th>操作</th></tr>"+
- horses.map((h,i)=>`<tr><td>${h.frameNumber?h.frameNumber+"枠・":""}${h.horseNumber?h.horseNumber+"番 ":""}${horseProfileLink(h.name)}<div class="small">${escapeHTML(h.jockey||"騎手未取得")}${h.carriedWeight!=null?"・"+h.carriedWeight+"kg":""}</div>${h.sire||h.dam||h.damsire?`<div class="small">父：${escapeHTML(h.sire||"未取得")}／母：${escapeHTML(h.dam||"未取得")}／母父：${escapeHTML(h.damsire||"未取得")}</div>`:""}</td><td>${Number.isFinite(Number(h.odds))&&Number(h.odds)>0?Number(h.odds).toFixed(1):"未取得"}</td><td>${h.pastPerformanceCount||0}件${h.pastPerformanceCount?"":"（データなし）"}</td><td>${h.probability===undefined?"未計算":(h.probability*100).toFixed(1)+"%"}</td><td class="${h.ev===undefined||h.ev===null?"":h.ev>=1?"good":"bad"}">${h.ev===undefined||h.ev===null?"算出不可":h.ev.toFixed(2)}</td><td><button class="secondary" onclick="deleteHorse(${i})">削除</button></td></tr>`).join("")+"</table>";
+ horses.map((h,i)=>`<tr class="${currentHorseRank(h)<=3?'top-rank-'+currentHorseRank(h):''}"><td>${horseRankBadge(h)}${h.frameNumber?h.frameNumber+"枠・":""}${h.horseNumber?h.horseNumber+"番 ":""}${horseProfileLink(h.name)}<div class="small">${escapeHTML(h.jockey||"騎手未取得")}${h.carriedWeight!=null?"・"+h.carriedWeight+"kg":""}</div>${h.sire||h.dam||h.damsire?`<div class="small">父：${escapeHTML(h.sire||"未取得")}／母：${escapeHTML(h.dam||"未取得")}／母父：${escapeHTML(h.damsire||"未取得")}</div>`:""}</td><td>${Number.isFinite(Number(h.odds))&&Number(h.odds)>0?Number(h.odds).toFixed(1):"未取得"}</td><td>${h.pastPerformanceCount||0}件${h.pastPerformanceCount?"":"（データなし）"}</td><td>${h.probability===undefined?"未計算":(h.probability*100).toFixed(1)+"%"}</td><td class="${h.ev===undefined||h.ev===null?"":h.ev>=1?"good":"bad"}">${h.ev===undefined||h.ev===null?"算出不可":h.ev.toFixed(2)}</td><td><button class="secondary" onclick="deleteHorse(${i})">削除</button></td></tr>`).join("")+"</table>";
 
  renderPedigreeAnalysis();
  renderTreasureScout();
@@ -2055,6 +2055,12 @@ function escapeHTML(s){
  return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 function horseProfileLink(name){return '<button type="button" class="horse-profile-link" data-horse-name="'+encodeURIComponent(String(name||""))+'">'+escapeHTML(name||"")+'</button>';}
+function currentHorseRank(h){
+ const metric=horses.some(x=>Number.isFinite(Number(x.ev)))?"ev":horses.some(x=>Number.isFinite(Number(x.probability)))?"probability":"rating";
+ const ordered=[...horses].sort((a,b)=>(Number(b[metric])||0)-(Number(a[metric])||0));
+ return ordered.findIndex(x=>x===h)+1;
+}
+function horseRankBadge(h){const rank=currentHorseRank(h);return rank<=3?'<span class="rank-label rank-label-'+rank+'">'+rank+'位</span>':"";}
 function closeHorseProfile(){const modal=document.getElementById("horseProfileModal");if(!modal)return;modal.classList.remove("active");modal.setAttribute("aria-hidden","true");}
 function openHorseProfile(name){
  const current=horses.find(h=>h.name===name)||null,raw=pastPerformances.filter(p=>p.horseName===name),data=getCanonicalHorsePastRows(name),rows=data.rows;
