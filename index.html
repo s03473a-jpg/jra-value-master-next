@@ -1769,7 +1769,7 @@ function calculate(){
 }
 function showHorses(){
  const box=document.getElementById("results");
- if(!horses.length){box.textContent="JRA公式出馬表を貼り付けてください。";renderTreasureScout();return;}
+ if(!horses.length){box.textContent="JRA公式出馬表を貼り付けてください。";renderPedigreeAnalysis();renderTreasureScout();return;}
  const ageCondition=document.getElementById("raceAgeCondition")?.value||"";
  box.innerHTML=(ageCondition?"<div class=\"small\" style=\"margin-bottom:6px\">出馬表の対象年齢条件："+escapeHTML(ageCondition)+"</div>":"")+"<table><tr><th>馬名</th><th>オッズ</th><th>過去走</th><th>参考勝率</th><th>期待値</th><th>操作</th></tr>"+
  horses.map((h,i)=>`<tr><td>${h.frameNumber?h.frameNumber+"枠・":""}${h.horseNumber?h.horseNumber+"番 ":""}${escapeHTML(h.name)}<div class="small">${escapeHTML(h.jockey||"騎手未取得")}${h.carriedWeight!=null?"・"+h.carriedWeight+"kg":""}</div>${h.sire||h.dam||h.damsire?`<div class="small">父：${escapeHTML(h.sire||"未取得")}／母：${escapeHTML(h.dam||"未取得")}／母父：${escapeHTML(h.damsire||"未取得")}</div>`:""}</td><td>${Number.isFinite(Number(h.odds))&&Number(h.odds)>0?Number(h.odds).toFixed(1):"未取得"}</td><td>${h.pastPerformanceCount||0}件${h.pastPerformanceCount?"":"（データなし）"}</td><td>${h.probability===undefined?"未計算":(h.probability*100).toFixed(1)+"%"}</td><td class="${h.ev===undefined||h.ev===null?"":h.ev>=1?"good":"bad"}">${h.ev===undefined||h.ev===null?"算出不可":h.ev.toFixed(2)}</td><td><button class="secondary" onclick="deleteHorse(${i})">削除</button></td></tr>`).join("")+"</table>";
