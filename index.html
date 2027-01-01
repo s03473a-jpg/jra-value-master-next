@@ -764,13 +764,15 @@ function applyPastBulkTableEdits(){
 
 let parsedJraPrintRaceLapTimes=[];
 let parsedJraPrintRaceLast4F=null,parsedJraPrintRaceLast3F=null;
-function stripJraHorseMark(value){
- return String(value||"")
-  .replace(/^[\s　]*(?:[〇○◯◎●◉][\s　]*(?:外|地)|[\u3297-\u32FF])[\s　]*/u,"")
-  .replace(/^[\s　]*(?:外|地)(?=\s)/u,"")
-  .replace(/ブリンカー着用/g,"")
-  .replace(/\s*B$/i,"")
-  .trim();
+function parseJraHorseName(value){
+ let name=String(value||"").replace(/ブリンカー着用/g,"").replace(/\\s*B$/i,"").trim();
+ let horseMark="";
+ const match=name.match(/^[\\s　]*[〇○◯◎●◉□■◇◆]?[\\s　]*(外|地)(?=[\\s　]|$)/u);
+ if(match){horseMark=match[1];name=name.slice(match[0].length).trim();}
+ return {horseMark,name};
+}
+function normalizeJraSexAge(value){
+ return String(value||"").replace(/^(?:せん|セン|ｾﾝ|セ)(?=\\d)/u,"セ");
 }
 function extractJraConditionText(raw){
  const source=String(raw||"").replace(/\*\*/g,"").replace(/<br\s*\/?\s*>/gi,"\n");
@@ -1664,10 +1666,11 @@ function entryCardRows(){
    for(let n=0;n<starts.length;n++){
     const st=starts[n],block=lines.slice(st.contentStart??st.i+1,starts[n+1]?.i??lines.length);
     let nameIndex=0;
-    while(nameIndex<block.length&&(/^(ブリンカー着用|勝負服の画像)$/.test(block[nameIndex])||/^\d{1,2}番?$/.test(block[nameIndex])))nameIndex++;
-    const name=block[nameIndex]||"";
+    while(nameIndex<block.length&&(/^(ブリンカー着用|勝負服の画像)$/.test(block[nameIndex])||/^\\d{1,2}番?$/.test(block[nameIndex])))nameIndex++;
+    const parsedName=parseJraHorseName(block[nameIndex]||"");
+    const name=parsedName.name;
     if(!name||/^(取消|除外|競走中止)$/.test(name))continue;
-    const sexIndex=block.findIndex(x=>/^(?:牡|牝|セ|せん)\d+(?:\/|・)/.test(x));
+    const sexIndex=block.findIndex(x=>/^(?:牡|牝|セ|せん|セン|ｾﾝ)\\d+(?:\\/|・)/u.test(x));
     let carriedWeight=null,jockey="";
     if(sexIndex>=0){
      for(let i=sexIndex+1;i<Math.min(block.length,sexIndex+5);i++){
@@ -1675,7 +1678,7 @@ function entryCardRows(){
       if(wm){carriedWeight=Number(wm[1]);jockey=block[i+1]||"";break;}
      }
     }
-    entries.push({name:name.replace(/\s+/g," ").trim(),horseNumber:st.number,frameNumber:st.frame,sexAge:sexIndex>=0?block[sexIndex]:"",carriedWeight,jockey,odds:parseOdds(block.join(" ")),...extractJraPedigreeFromBlock(block)});
+    entries.push({name:name.replace(/\\s+/g," ").trim(),horseMark:parsedName.horseMark,horseNumber:st.number,frameNumber:st.frame,sexAge:sexIndex>=0?normalizeJraSexAge(block[sexIndex]):"",carriedWeight,jockey,odds:parseOdds(block.join(" ")),...extractJraPedigreeFromBlock(block)});
    }
   }
  }
@@ -1709,7 +1712,7 @@ async function registerEntryCardUnlocked(){
   const past=getCanonicalHorsePastRows(h.name);
   const existingHorse=horses.find(x=>x.name===h.name)||horses.find(x=>Number(x.horseNumber)===h.horseNumber)||{};
   // 過去走のない馬は中立評価50。未確認データから能力値を推測しない。
-  return {name:h.name,horseNumber:h.horseNumber,frameNumber:h.frameNumber,runningStyle:"unknown",odds:h.odds??null,rating:50,commonMemo:commonMemos[h.name]||"",raceMemo:"",sire:h.sire||existingHorse.sire||"",dam:h.dam||existingHorse.dam||"",damsire:h.damsire||existingHorse.damsire||"",blinkers:"unknown",pastPerformanceCount:past.total||0,jockey:h.jockey,carriedWeight:h.carriedWeight};
+  return {name:h.name,horseMark:h.horseMark||"",horseNumber:h.horseNumber,frameNumber:h.frameNumber,runningStyle:"unknown",odds:h.odds??null,rating:50,commonMemo:commonMemos[h.name]||"",raceMemo:"",sire:h.sire||existingHorse.sire||"",dam:h.dam||existingHorse.dam||"",damsire:h.damsire||existingHorse.damsire||"",blinkers:"unknown",pastPerformanceCount:past.total||0,jockey:h.jockey,carriedWeight:h.carriedWeight};
  });
  const previous=horses,previousRaces=raceRecords;
  const distance=getSelectedDistance()||meta.distance||null;
@@ -1755,7 +1758,7 @@ function showHorses(){
  if(!horses.length){box.textContent="JRA公式出馬表を貼り付けてください。";renderTreasureScout();return;}
  const ageCondition=document.getElementById("raceAgeCondition")?.value||"";
  box.innerHTML=(ageCondition?"<div class=\"small\" style=\"margin-bottom:6px\">出馬表の対象年齢条件："+escapeHTML(ageCondition)+"</div>":"")+"<table><tr><th>馬名</th><th>オッズ</th><th>過去走</th><th>参考勝率</th><th>期待値</th><th>操作</th></tr>"+
- horses.map((h,i)=>`<tr><td>${h.frameNumber?h.frameNumber+"枠・":""}${h.horseNumber?h.horseNumber+"番 ":""}${escapeHTML(h.name)}<div class="small">${escapeHTML(h.jockey||"騎手未取得")}${h.carriedWeight!=null?"・"+h.carriedWeight+"kg":""}</div>${h.sire||h.dam||h.damsire?`<div class="small">父：${escapeHTML(h.sire||"未取得")}／母：${escapeHTML(h.dam||"未取得")}／母父：${escapeHTML(h.damsire||"未取得")}</div>`:""}</td><td>${Number.isFinite(Number(h.odds))&&Number(h.odds)>0?Number(h.odds).toFixed(1):"未取得"}</td><td>${h.pastPerformanceCount||0}件${h.pastPerformanceCount?"":"（データなし）"}</td><td>${h.probability===undefined?"未計算":(h.probability*100).toFixed(1)+"%"}</td><td class="${h.ev===undefined||h.ev===null?"":h.ev>=1?"good":"bad"}">${h.ev===undefined||h.ev===null?"算出不可":h.ev.toFixed(2)}</td><td><button class="secondary" onclick="deleteHorse(${i})">削除</button></td></tr>`).join("")+"</table>";
+ horses.map((h,i)=>`<tr><td>${h.frameNumber?h.frameNumber+"枠・":""}${h.horseNumber?h.horseNumber+"番 ":""}${h.horseMark?escapeHTML(h.horseMark)+"　":""}${escapeHTML(h.name)}<div class="small">${escapeHTML(h.jockey||"騎手未取得")}${h.carriedWeight!=null?"・"+h.carriedWeight+"kg":""}</div>${h.sire||h.dam||h.damsire?`<div class="small">父：${escapeHTML(h.sire||"未取得")}／母：${escapeHTML(h.dam||"未取得")}／母父：${escapeHTML(h.damsire||"未取得")}</div>`:""}</td><td>${Number.isFinite(Number(h.odds))&&Number(h.odds)>0?Number(h.odds).toFixed(1):"未取得"}</td><td>${h.pastPerformanceCount||0}件${h.pastPerformanceCount?"":"（データなし）"}</td><td>${h.probability===undefined?"未計算":(h.probability*100).toFixed(1)+"%"}</td><td class="${h.ev===undefined||h.ev===null?"":h.ev>=1?"good":"bad"}">${h.ev===undefined||h.ev===null?"算出不可":h.ev.toFixed(2)}</td><td><button class="secondary" onclick="deleteHorse(${i})">削除</button></td></tr>`).join("")+"</table>";
  renderTreasureScout();
 }
 async function savePredictionUnlocked(){
