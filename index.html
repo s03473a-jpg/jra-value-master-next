@@ -1667,7 +1667,7 @@ function entryCardRows(){
     while(nameIndex<block.length&&(/^(ブリンカー着用|勝負服の画像)$/.test(block[nameIndex])||/^\d{1,2}番?$/.test(block[nameIndex])))nameIndex++;
     const name=block[nameIndex]||"";
     if(!name||/^(取消|除外|競走中止)$/.test(name))continue;
-    const sexIndex=block.findIndex(x=>/^[牡牝セ]\d+\//.test(x));
+    const sexIndex=block.findIndex(x=>/^(?:牡|牝|セ|せん)\d+(?:\/|・)/.test(x));
     let carriedWeight=null,jockey="";
     if(sexIndex>=0){
      for(let i=sexIndex+1;i<Math.min(block.length,sexIndex+5);i++){
