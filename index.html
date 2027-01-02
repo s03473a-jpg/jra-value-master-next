@@ -2238,7 +2238,7 @@ function summarizeDistanceChange(rows,currentDistance,currentSurface){
  return {previous,previousDistance:previous&&previousDistance>0?previousDistance:null,currentDistance:current||null,delta,changeLabel,band:summarize(bandRows),exact:summarize(exactRows)};
 }
 function normalizeJockeyComparisonName(value){
- return String(value||"").replace(/^[▲△☆★]+/,"").replace(/[\\s　]+/g,"").trim();
+ return String(value||"").replace(/^[▲△☆★]+/,"").replace(/[\s　]+/g,"").trim();
 }
 function summarizeJockeySurface(rows,jockey,surface){
  const target=normalizeJockeyComparisonName(jockey);
