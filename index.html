@@ -433,6 +433,13 @@ async function initializeStorage(){
   const stored=await readAppStorage(appStorageDb,key);
   let legacy=null;
   try{const raw=localStorage.getItem(key);if(raw!==null)legacy=JSON.parse(raw);}catch(e){}
+  const legacyHasData=Array.isArray(legacy)?legacy.length>0:(legacy&&typeof legacy==="object"?Object.keys(legacy).length>0:false);
+  // 移行済みなのに保存キーが欠落し、旧保存領域に実データが残っている場合は空データで補完しない。
+  if(migrationState.found&&!stored.found&&legacyHasData){
+   const error=new Error("移行済みのIndexedDB保存キー「"+key+"」が見つからず、旧保存領域にはデータが残っています。データ保護のため自動初期化を停止しました。");
+   error.code="APP_STORAGE_KEY_MISSING_AFTER_MIGRATION";
+   throw error;
+  }
   if(stored.found){
    let value=stored.value;
    const storedEmpty=Array.isArray(value)?value.length===0:(value&&typeof value==="object"?Object.keys(value).length===0:value==null);
@@ -2241,8 +2248,9 @@ function handleStorageInitializationFailure(e){
   appStorageInitializationFailed=true;
   // DBを開けた後の読込・移行失敗時は、未確認データへの上書きを防ぐため操作をロックする。
   document.body.style.pointerEvents="none";
-  storageNotice.textContent="端末内データの読み込みに失敗しました。保存件数は未確認です。登録・上書き操作をせず、再読み込みまたはバックアップを確認してください。";
-  const pastStorageState=document.getElementById("pastStorageStatus");if(pastStorageState)pastStorageState.innerHTML="<b>保存状態：</b>読み込みエラー。保存件数は未確認です。<br><span class='small'>データを守るため、この画面での登録・上書き・削除は無効です。再読み込み後も同じ場合はバックアップを確認してください。</span>";
+  const missingKey=e?.code==="APP_STORAGE_KEY_MISSING_AFTER_MIGRATION";
+  storageNotice.textContent=missingKey?"保存データの一部が見つかりません。旧保存領域にデータが残っている可能性があるため、自動初期化を停止しました。":"端末内データの読み込みに失敗しました。保存件数は未確認です。登録・上書き操作をせず、再読み込みまたはバックアップを確認してください。";
+  const pastStorageState=document.getElementById("pastStorageStatus");if(pastStorageState)pastStorageState.innerHTML="<b>保存状態：</b>"+(missingKey?"保存キー欠落の可能性があります。自動初期化を停止しました。":"読み込みエラー。保存件数は未確認です。")+"<br><span class='small'>データを守るため、この画面での登録・上書き・削除は無効です。バックアップを保持し、データを消去・再登録しないでください。</span>";
   return;
  }
  // IndexedDB自体を利用できない場合に限り、従来のlocalStorage動作へフォールバックする。
@@ -2261,7 +2269,7 @@ const storageInitializationPromise=initializeStorage().then(async()=>{
  // 初期化中に行われた登録・編集を初期値で上書きせず、IndexedDBへ反映する。
  for(const key of appStorageChangedKeys){
   const value=key==="jraHorsesV1"?horses:key==="jraPredictionsV1"?predictions:key==="jraHistory"?history:key==="jraPastPerformancesV1"?pastPerformances:key==="jraRaceRecordsV1"?raceRecords:key==="jraHorseMemosV1"?commonMemos:undefined;
-  if(value!==undefined)persist(key,value);
+  if(value!==undefined&&!await persistAndWait(key,value))throw new Error("初期化中の保存が完了しませんでした。");
  }
  await appStorageWriteQueue;
  storageNotice.textContent="端末内データ：読み込み完了（IndexedDB）";
