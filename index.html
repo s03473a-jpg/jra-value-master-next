@@ -53,6 +53,9 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 <h1>JRA VALUE MASTER</h1>
 <div class="sub">JRA競馬分析・期待値計算ツール</div>
 <div id="storageSaveStatus" class="status">保存状態：起動時のデータ確認前です。</div>
+<details class="status" id="storageToolsDisclosure" style="margin:8px 0">
+ <summary><b>保存領域の保護・保存テスト・診断（必要なときだけ開く）</b></summary>
+ <div style="margin-top:10px">
 <div class="status" id="storageProtectionPanel">
  <b>保存領域の保護状態：</b><span id="storageProtectionStatus">確認中…</span>
  <div class="small" id="storageQuotaStatus">ブラウザの保存容量を確認しています。</div>
@@ -84,6 +87,8 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
  <button type="button" class="secondary" onclick="compareStorageDiagnosticBackup()">バックアップと件数を照合</button>
  <pre id="storageDiagnosticsResult" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
 </div>
+ </div>
+</details>
 </header>
 
 <section id="pastDataPage" class="data-page-view" aria-hidden="true">
