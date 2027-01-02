@@ -1130,7 +1130,7 @@ test("save status distinguishes queued writes, durable completion, and failures"
 
 test("backup export includes an inventory while legacy version-1 backups remain valid", () => {
   const helper = scripts.map(script => {
-    const match = script.match(/function validateBackup\\(data\\)\\{[\\s\\S]*?\\n\\}/);
+    const match = script.match(/function validateBackup\(data\)\{[\s\S]*?\n\}/);
     return match ? match[0] : "";
   }).find(Boolean);
   assert.ok(helper, "production backup validator should exist");
