@@ -423,6 +423,15 @@ function readAppStorage(db,key){
 function isEmptyAppStorageValue(value){
  return Array.isArray(value)?value.length===0:(value&&typeof value==="object"?Object.keys(value).length===0:value==null);
 }
+function writeAppStorage(db,key,value){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction("appData","readwrite");
+  tx.objectStore("appData").put({key,value});
+  tx.oncomplete=()=>resolve();
+  tx.onerror=()=>reject(tx.error||new Error("IndexedDB保存失敗"));
+  tx.onabort=()=>reject(tx.error||new Error("IndexedDB保存中断"));
+ });
+}
 function writeAppStorageWithEmptyIntent(db,key,value){
  return new Promise((resolve,reject)=>{
   const tx=db.transaction("appData","readwrite");
