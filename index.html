@@ -423,11 +423,11 @@ async function updateStorageProtectionStatus(){
  const status=document.getElementById("storageProtectionStatus"),quota=document.getElementById("storageQuotaStatus"),button=document.getElementById("requestPersistentStorageButton");
  if(!status||!quota)return;
  const storage=navigator.storage;
- if(!storage){status.textContent="このブラウザでは状態を確認できません。";quota.textContent="保存容量APIは利用できません。";if(button)button.disabled=true;return;}
+ if(!storage){status.textContent="このブラウザでは保存領域の保護状態を確認できません。";quota.textContent="保存容量APIは利用できません。";if(button){button.disabled=true;button.textContent="このブラウザでは保護依頼に非対応";}return;}
  try{
   const persisted=typeof storage.persisted==="function"?await storage.persisted():null;
   status.textContent=persisted===true?"ブラウザの永続保存が許可されています。":persisted===false?"永続保存は未許可です。":"永続保存の状態は確認できません。";
-  if(button)button.disabled=persisted===true||typeof storage.persist!=="function";
+  if(button){const supported=typeof storage.persist==="function";button.disabled=persisted===true||!supported;button.textContent=persisted===true?"永続保存は許可済みです":supported?"ブラウザに保存領域の保護を依頼":"このブラウザでは保護依頼に非対応";}
   if(typeof storage.estimate==="function"){
    const estimate=await storage.estimate(),percent=getStorageQuotaPercent(estimate);
    const usage=Number.isFinite(Number(estimate.usage))?Math.round(Number(estimate.usage)/1048576*10)/10:null;
@@ -438,13 +438,23 @@ async function updateStorageProtectionStatus(){
 }
 async function requestPersistentStorage(){
  const status=document.getElementById("storageProtectionStatus"),button=document.getElementById("requestPersistentStorageButton");
+ if(!status)return;
+ const storage=navigator.storage;
+ if(!storage||typeof storage.persist!=="function"){
+  status.textContent="このブラウザは永続保存の依頼に対応していません。端末内保存は利用できますが、ブラウザによる自動削除を防ぐ保護は依頼できません。JSONバックアップを別の場所に保管してください。";
+  if(button){button.disabled=true;button.textContent="このブラウザでは保護依頼に非対応";}
+  return;
+ }
+ if(button){button.disabled=true;button.textContent="保護を依頼しています…";}
+ status.textContent="ブラウザへ保存領域の保護を依頼しています…";
  try{
-  if(!navigator.storage||typeof navigator.storage.persist!=="function"){status.textContent="このブラウザは永続保存の依頼に対応していません。";return;}
-  if(button)button.disabled=true;
-  const granted=await navigator.storage.persist();
+  const granted=await storage.persist();
   status.textContent=granted?"ブラウザが永続保存を許可しました。":"ブラウザは永続保存を許可しませんでした。JSONバックアップを別の場所に保管してください。";
   await updateStorageProtectionStatus();
- }catch(e){status.textContent="永続保存を依頼できませんでした。JSONバックアップを別の場所に保管してください。";if(button)button.disabled=false;}
+ }catch(e){
+  status.textContent="永続保存を依頼できませんでした。保存データは変更していません。JSONバックアップを別の場所に保管してください。";
+  if(button){button.disabled=false;button.textContent="ブラウザに保存領域の保護を依頼";}
+ }
 }
 // 保存先のキャッシュを初期化してから、画面データを読み込む。
 horses=loadArray("jraHorsesV1");
