@@ -8,7 +8,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -373,6 +373,8 @@ async function makeHarness() {
     isJraOfficialSourceName() { return false; },
     normalizeStoredJraOfficialPastRows(value) { return { value, changed: false }; },
     appStorageWriteQueue: Promise.resolve(),
+    appStoragePendingWrites: 0,
+    appStorageWriteFailed: false,
     storageMutationQueue: Promise.resolve(),
     storageInitializationPromise: Promise.resolve(),
     appStorageInitializationFailed: false,
@@ -380,7 +382,7 @@ async function makeHarness() {
     alert(message) { alerts.push(message); },
     console: { error() {}, info() {} },
     confirm() { return true; },
-    document: { body: { style: {} }, getElementById(id) { return this.elements?.[id] || { id, disabled: false, textContent: "", style: {}, value: "", innerHTML: "", replaceChildren() {} }; }, elements: {} },
+    document: { body: { style: {} }, getElementById(id) { return this.elements?.[id] || { id, disabled: false, textContent: "", style: {}, value: "", innerHTML: "", replaceChildren() {} }; }, elements: { storageSaveStatus: { textContent: "" } } },
     storageNotice: { textContent: "" },
     updateCourseChangeStatus() {},
     editingHorseIndex: null,
@@ -571,7 +573,7 @@ test("restoreBackup commits all six datasets before replacing in-memory state", 
   const h = await makeHarness();
   setupRestoreState(h.context);
   await h.context.restoreBackup();
-  assert.equal(JSON.stringify(h.context.horses.map(x => x.name)), JSON.stringify(["Existing Horse", "Backup Horse"]));
+  assert.equal(JSON.stringify(h.context.horses.map(x => x.name)), JSON.stringify(["Existing Horse", "Backup Horse"]), "restore did not commit; alerts=" + JSON.stringify(h.alerts) + "; pendingBackup=" + JSON.stringify(h.context.pendingBackup));
   assert.equal(JSON.stringify(h.context.predictions.map(x => x.id)), JSON.stringify(["existing-prediction", "backup-prediction"]));
   assert.equal(JSON.stringify(h.context.history.map(x => x.date)), JSON.stringify(["existing-history", "backup-history"]));
   assert.equal(JSON.stringify(h.context.pastPerformances.map(x => x.id)), JSON.stringify(["existing-past", "backup-past"]));
@@ -823,6 +825,7 @@ function makeFailureHarness(hasDatabase) {
     document: { body, elements, getElementById(id) { return elements[id] || null; } },
     storageNotice: { textContent: "" },
     console: { error() {} },
+    updateAppStorageSaveStatus() {},
     updateCourseChangeStatus() {},
     showHorses() {},
     refreshPredictionSelect() {},
@@ -1099,4 +1102,52 @@ test("JRA vertical entry parser accepts frame and horse number on separate lines
     [1, 1, "クロワデュノール", "キタサンブラック", "ライジングクロス", "Cape Cross"],
     [1, 2, "ダノンデサイル", "エピファネイア", "トップデサイル", "Congrats"]
   ]);
+});
+
+
+test("save status distinguishes queued writes, durable completion, and failures", () => {
+  const h = vm.createContext({
+    document: { getElementById() { return h.statusElement; } },
+    statusElement: { textContent: "" }
+  });
+  vm.runInContext("let appStoragePendingWrites = 0, appStorageWriteFailed = false;", h);
+  for (const name of ["updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite"]) {
+    vm.runInContext(declarations.get(name), h);
+  }
+  h.updateAppStorageSaveStatus("ready");
+  assert.equal(h.statusElement.textContent, "保存状態：読み込み完了（変更なし）");
+  h.beginAppStorageWrite();
+  assert.equal(h.statusElement.textContent, "保存状態：保存中…");
+  h.finishAppStorageWrite(true);
+  assert.equal(h.statusElement.textContent, "保存状態：保存完了");
+  h.beginAppStorageWrite();
+  h.beginAppStorageWrite();
+  h.finishAppStorageWrite(false);
+  assert.equal(h.statusElement.textContent, "保存状態：保存中…");
+  h.finishAppStorageWrite(true);
+  assert.equal(h.statusElement.textContent, "保存状態：保存エラー。操作を止め、JSONバックアップを確認してください。");
+});
+
+test("backup export includes an inventory while legacy version-1 backups remain valid", () => {
+  const helper = scripts.map(script => {
+    const match = script.match(/function validateBackup\(data\)\{[\s\S]*?\n\}/);
+    return match ? match[0] : "";
+  }).find(Boolean);
+  assert.ok(helper, "production backup validator should exist");
+  const h = vm.createContext({ Array, Object, String, Set });
+  vm.runInContext(helper, h);
+  const legacy = {
+    app: "JRA VALUE MASTER",
+    version: 1,
+    exportedAt: "2027-01-02T00:00:00.000Z",
+    data: { predictions: [], history: [], commonMemos: {} }
+  };
+  assert.equal(h.validateBackup(legacy), "");
+  const withInventory = {
+    ...legacy,
+    counts: { horses: 2, predictions: 1, history: 3, pastPerformances: 4, raceRecords: 5, commonMemos: 6, total: 21 }
+  };
+  assert.equal(h.validateBackup(withInventory), "");
+  assert.ok(html.includes("const counts={horses:horses.length,predictions:predictions.length,history:history.length,pastPerformances:pastPerformances.length,raceRecords:raceRecords.length,commonMemos:Object.keys(commonMemos||{}).length}"));
+  assert.ok(html.includes("exportedAt:new Date().toISOString(),counts,data"));
 });
