@@ -58,6 +58,12 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
  <button type="button" class="secondary" id="requestPersistentStorageButton" onclick="requestPersistentStorage()">ブラウザに保存領域の保護を依頼</button>
  <div class="small">保護が許可されても、端末故障・ブラウザデータ削除・別端末との同期までは保証されません。JSONバックアップも別の安全な場所に保管してください。</div>
 </div>
+<div class="status" id="storageSelfTestPanel">
+ <b>保存機能の安全テスト（専用領域）</b>
+ <div class="small">通常の馬データ・予想・履歴・メモには触れず、独立した一時データベースで書き込みと読み戻しを確認します。テスト後は専用データベースを削除します。</div>
+ <button type="button" class="secondary" id="runStorageSelfTestButton" onclick="runIsolatedStorageSelfTest()">保存機能を安全テスト</button>
+ <div id="storageSelfTestResult" class="small" aria-live="polite">まだテストしていません。</div>
+</div>
 <div class="status" id="storageDiagnosticsPanel">
  <button type="button" class="secondary" onclick="downloadStorageDiagnostics()">保存データを読み取り診断</button>
  <label class="small" for="storageDiagnosticBackup" style="display:block;margin-top:8px">バックアップ件数と照合（端末内で読み取ります）</label>
@@ -595,6 +601,60 @@ async function compareStorageDiagnosticBackup(){
   }
   output.textContent=JSON.stringify(comparison,null,2)+"\n\nバックアップファイルはこの端末内だけで読み取り、アップロード・復元・保存はしていません。";
  }catch(e){output.textContent="バックアップを読み取れませんでした。対応するJRA VALUE MASTERのJSONバックアップか確認してください。";}
+}
+async function runIsolatedStorageSelfTest(){
+ const output=document.getElementById("storageSelfTestResult");
+ const button=document.getElementById("runStorageSelfTestButton");
+ if(!output)return;
+ if(!window.indexedDB){output.textContent="このブラウザではIndexedDBを利用できないため、テストできません。既存データは変更していません。";return;}
+ if(button)button.disabled=true;
+ output.textContent="専用領域で保存・読み戻しを確認しています…";
+ const databaseName="JRA_VALUE_MASTER_SELF_TEST_"+Date.now()+"_"+Math.random().toString(36).slice(2);
+ const token="jra-storage-self-test-"+Date.now()+"-"+Math.random().toString(36).slice(2);
+ let db=null,passed=false,errorMessage="";
+ try{
+  db=await new Promise((resolve,reject)=>{
+   const request=indexedDB.open(databaseName,1);
+   request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains("probe"))request.result.createObjectStore("probe",{keyPath:"key"});};
+   request.onsuccess=()=>resolve(request.result);
+   request.onerror=()=>reject(request.error||new Error("専用テスト領域を開けません"));
+   request.onblocked=()=>reject(new Error("専用テスト領域の初期化がブロックされました"));
+  });
+  await new Promise((resolve,reject)=>{
+   const transaction=db.transaction("probe","readwrite");
+   transaction.objectStore("probe").put({key:"roundtrip",value:token});
+   transaction.oncomplete=resolve;
+   transaction.onerror=()=>reject(transaction.error||new Error("テストデータを書き込めません"));
+   transaction.onabort=()=>reject(transaction.error||new Error("書き込みが中断されました"));
+  });
+  let storedValue;
+  await new Promise((resolve,reject)=>{
+   const transaction=db.transaction("probe","readonly");
+   const request=transaction.objectStore("probe").get("roundtrip");
+   request.onsuccess=()=>{storedValue=request.result?.value;};
+   request.onerror=()=>reject(request.error||new Error("テストデータを読み戻せません"));
+   transaction.oncomplete=resolve;
+   transaction.onerror=()=>reject(transaction.error||new Error("読み戻しを完了できません"));
+   transaction.onabort=()=>reject(transaction.error||new Error("読み戻しが中断されました"));
+  });
+  if(storedValue!==token)throw new Error("書き込んだ内容と読み戻した内容が一致しません");
+  passed=true;
+ }catch(error){errorMessage=String(error?.message||error);}
+ finally{
+  if(db)db.close();
+  const removed=await new Promise(resolve=>{
+   try{
+    const request=indexedDB.deleteDatabase(databaseName);
+    request.onsuccess=()=>resolve(true);
+    request.onerror=()=>resolve(false);
+    request.onblocked=()=>resolve(false);
+   }catch(error){resolve(false);}
+  });
+  if(button)button.disabled=false;
+  output.textContent=passed
+   ?"テスト成功：専用領域への書き込み・読み戻しが一致しました。テスト用データベース："+(removed?"削除済み":"削除待ち（ブラウザが使用中のため後で削除される場合があります）")+"。アプリ本体のIndexedDB・localStorage・登録データは変更していません。"
+   :"テスト失敗："+(errorMessage||"原因を特定できませんでした")+"。専用テスト領域："+(removed?"削除済み":"削除待ち")+"。アプリ本体の保存データは変更していません。";
+ }
 }
 async function initializeStorage(){
  appStorageDb=await openAppStorageDb();
