@@ -8,7 +8,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "writeAppStorageWithEmptyIntent", "isEmptyAppStorageValue", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -795,8 +795,11 @@ test("initial migration rescues legacy data once, but never resurrects it after 
   assert.deepEqual(JSON.parse(JSON.stringify(h.context.appStorageCache.get("jraHorsesV1"))), [{ name: "Legacy Horse" }]);
   assert.equal(await read(h.db, "__jraStorageMigrationV2"), true);
 
-  // Simulate a later user action that intentionally clears the list while old localStorage remains stale.
-  await putInitial(h.db, "jraHorsesV1", []);
+  // A real user-initiated empty save records its intent atomically with the empty value.
+  assert.equal(await h.context.persistAndWait("jraHorsesV1", []), true);
+  assert.equal((await read(h.db, "__jraIntentionalEmptyV1:jraHorsesV1")).value, true);
+  h.context.appStorageCache.clear();
+  h.context.appStorageReady = false;
   await h.context.initializeStorage();
   assert.deepEqual(JSON.parse(JSON.stringify(h.context.appStorageCache.get("jraHorsesV1"))), []);
   assert.deepEqual(await read(h.db, "jraHorsesV1"), []);
