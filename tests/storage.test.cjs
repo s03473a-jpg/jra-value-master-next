@@ -8,7 +8,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "writeAppStorageWithEmptyIntent", "isEmptyAppStorageValue", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite", "storageDiagnosticValueInfo", "collectStorageDiagnostics", "isAppStorageSafeForBackup", "getStorageQuotaPercent", "getStorageQuotaWarning", "runIsolatedStorageSelfTest"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "writeAppStorageWithEmptyIntent", "isEmptyAppStorageValue", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite", "storageDiagnosticValueInfo", "collectStorageDiagnostics", "isAppStorageSafeForBackup", "getStorageQuotaPercent", "getStorageQuotaWarning", "runIsolatedStorageSelfTest", "runProductionStorageSelfTest"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -1290,4 +1290,65 @@ test("isolated storage self-test never accesses production app storage and clean
   assert.doesNotMatch(source, /JRA_VALUE_MASTER_DB|localStorage|appStorageCache|APP_STORAGE_KEYS|persist\(/);
   assert.match(html, /id="runStorageSelfTestButton" onclick="runIsolatedStorageSelfTest\(\)"/);
   assert.match(html, /id="storageSelfTestResult"/);
+});
+
+
+test("production DB self-test round-trips and deletes only its temporary appData key", async () => {
+  const factory = new IDBFactory();
+  const db = await new Promise((resolve, reject) => {
+    const request = factory.open("JRA_VALUE_MASTER_DB", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("appData", { keyPath: "key" });
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction("appData", "readwrite");
+    tx.objectStore("appData").put({ key: "jraHorsesV1", value: [{ name: "Existing horse" }] });
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+  const elements = {
+    productionStorageSelfTestResult: { textContent: "" },
+    runProductionStorageSelfTestButton: { disabled: false }
+  };
+  const h = vm.createContext({
+    Date, Math, Promise, Error, String,
+    appStorageReady: true,
+    appStorageDb: db,
+    appStorageInitializationFailed: false,
+    appStorageWriteFailed: false,
+    appStoragePendingWrites: 0,
+    appStorageWriteQueue: Promise.resolve(),
+    document: { getElementById(id) { return elements[id] || null; } },
+    updateAppStorageSaveStatus() {}
+  });
+  vm.runInContext(declarations.get("runProductionStorageSelfTest"), h);
+  await h.runProductionStorageSelfTest();
+  assert.match(elements.productionStorageSelfTestResult.textContent, /テスト成功/);
+  assert.equal(elements.runProductionStorageSelfTestButton.disabled, false);
+  const remaining = await new Promise((resolve, reject) => {
+    const tx = db.transaction("appData", "readonly");
+    const request = tx.objectStore("appData").getAll();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(remaining)), [
+    { key: "jraHorsesV1", value: [{ name: "Existing horse" }] }
+  ]);
+  db.close();
+});
+
+test("production DB self-test refuses to run when app storage is not ready", async () => {
+  const elements = {
+    productionStorageSelfTestResult: { textContent: "" },
+    runProductionStorageSelfTestButton: { disabled: false }
+  };
+  const h = vm.createContext({
+    document: { getElementById(id) { return elements[id] || null; } },
+    appStorageReady: false,
+    appStorageDb: null
+  });
+  vm.runInContext(declarations.get("runProductionStorageSelfTest"), h);
+  await h.runProductionStorageSelfTest();
+  assert.match(elements.productionStorageSelfTestResult.textContent, /準備できていない/);
 });
