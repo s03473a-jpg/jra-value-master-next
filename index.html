@@ -70,6 +70,12 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
  <button type="button" class="secondary" id="runProductionStorageSelfTestButton" onclick="runProductionStorageSelfTest()">本体DBの保存機能をテスト</button>
  <div id="productionStorageSelfTestResult" class="small" aria-live="polite">まだテストしていません。</div>
 </div>
+<div class="status" id="normalSaveRoundTripPanel">
+ <b>通常保存・再読み込み確認テスト</b>
+ <div class="small">通常の保存キューを使って専用の一時キーを保存します。保存完了後にページを再読み込みし、もう一度このボタンを押すと、再読み込み後の読み戻しと一時キーの削除を確認します。馬データ・予想・履歴・メモ・JRA公式データは変更しません。</div>
+ <button type="button" class="secondary" id="runNormalSaveRoundTripButton" onclick="runNormalSaveRoundTripTest()">通常保存の確認テスト</button>
+ <div id="normalSaveRoundTripResult" class="small" aria-live="polite">まだテストしていません。</div>
+</div>
 <div class="status" id="storageDiagnosticsPanel">
  <button type="button" class="secondary" onclick="downloadStorageDiagnostics()">保存データを読み取り診断</button>
  <label class="small" for="storageDiagnosticBackup" style="display:block;margin-top:8px">バックアップ件数と照合（端末内で読み取ります）</label>
@@ -716,6 +722,71 @@ async function runProductionStorageSelfTest(){
   appStorageWriteFailed=true;
   updateAppStorageSaveStatus("error");
   output.textContent="テスト失敗："+String(error?.message||error)+"。保存エラーとして扱いました。既存の登録データを変更する操作はせず、画面を再読み込みするまで登録・編集を控えてください。";
+ }finally{
+  if(button)button.disabled=false;
+ }
+}
+let normalSaveTestStartedThisPage=false;
+async function runNormalSaveRoundTripTest(){
+ const output=document.getElementById("normalSaveRoundTripResult");
+ const button=document.getElementById("runNormalSaveRoundTripButton");
+ const key="__jraNormalSaveRoundTripTestV1__";
+ if(!output)return;
+ if(!appStorageReady||!appStorageDb||appStorageInitializationFailed||appStorageWriteFailed||appStoragePendingWrites>0){
+  output.textContent="保存先が未準備、または保存処理が未完了・エラー状態のためテストを中止しました。既存データは変更していません。";
+  return;
+ }
+ if(button)button.disabled=true;
+ try{
+  await appStorageWriteQueue;
+  const stored=await readAppStorage(appStorageDb,key);
+  if(!stored.found){
+   const token="normal-save-roundtrip-"+Date.now()+"-"+Math.random().toString(36).slice(2);
+   output.textContent="通常の保存キューで一時データを書き込んでいます…";
+   const saved=await persistAndWait(key,{token,createdAt:new Date().toISOString()});
+   if(!saved){
+    output.textContent="通常保存に失敗しました。保存状態を確認し、登録・編集を控えてください。既存データは変更していません。";
+    return;
+   }
+   normalSaveTestStartedThisPage=true;
+   output.textContent="第1段階成功：通常の保存処理で一時データを保存しました。次にページを再読み込み（Ctrl＋F5）し、同じボタンをもう一度押してください。再読み込み後に読み戻しを確認してから一時データを削除します。既存データは変更していません。";
+   return;
+  }
+  if(normalSaveTestStartedThisPage){
+   output.textContent="保存直後の同じページでは確認を完了できません。ページを再読み込みしてから、もう一度押してください。";
+   return;
+  }
+  const value=stored.value;
+  if(!value||typeof value.token!=="string"||!value.token.startsWith("normal-save-roundtrip-")){
+   output.textContent="テスト用キーに想定外の内容があるため、安全のため読み書き・削除を中止しました。既存データは変更していません。";
+   return;
+  }
+  beginAppStorageWrite();
+  const operation=appStorageWriteQueue.then(()=>new Promise((resolve,reject)=>{
+   if(!appStorageReady||!appStorageDb||appStorageInitializationFailed||appStorageWriteFailed){
+    reject(new Error("保存状態が変化したため削除を中止しました"));
+    return;
+   }
+   let tx;
+   try{
+    tx=appStorageDb.transaction("appData","readwrite");
+    tx.objectStore("appData").delete(key);
+   }catch(error){reject(error);return;}
+   tx.oncomplete=resolve;
+   tx.onerror=()=>reject(tx.error||new Error("テスト用データの削除に失敗しました"));
+   tx.onabort=()=>reject(tx.error||new Error("テスト用データの削除が中断されました"));
+  }));
+  appStorageWriteQueue=operation.catch(()=>{});
+  await operation;
+  appStorageCache.delete(key);
+  appStorageChangedKeys.delete(key);
+  finishAppStorageWrite(true);
+  output.textContent="テスト成功：通常の保存キューで保存し、ページ再読み込み後の読み戻しを確認し、テスト用キーを削除しました。馬データ・予想・履歴・メモ・JRA公式データは変更していません。";
+ }catch(error){
+  appStorageWriteFailed=true;
+  finishAppStorageWrite(false);
+  updateAppStorageSaveStatus("error");
+  output.textContent="テスト失敗："+String(error?.message||error)+"。保存エラーとして扱いました。画面を再読み込みするまで登録・編集を控えてください。既存データの復元・削除・上書きは行っていません。";
  }finally{
   if(button)button.disabled=false;
  }
