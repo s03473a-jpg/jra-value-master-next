@@ -1825,9 +1825,9 @@ function getCanonicalPastFieldSize(p){
 }
 // JRA公式貼り付けデータから、ランキングに使える過去走だけを抽出する。
 // 日付の形式はYYYY-MM-DD。正規表現を変更するときは、実際の日付文字列で確認する。
-function getCanonicalHorsePastRows(name){
+function getCanonicalHorsePastRows(name,sourceRows=pastPerformances){
   const groups=new Map();
-  pastPerformances.filter(p=>p.horseName===name&&isJraOfficialSourceName(p.source?.name)).forEach(p=>{
+  sourceRows.filter(p=>p.horseName===name&&isJraOfficialSourceName(p.source?.name)).forEach(p=>{
    const key=JSON.stringify([p.raceDate,p.course,p.surface,p.distance]);
    if(!groups.has(key))groups.set(key,[]);
    groups.get(key).push(p);
@@ -2258,29 +2258,30 @@ function renderDistanceChangeComparison(){
  if(!horses.length){host.innerHTML="<b>【距離変更・適性比較】</b><div class='small'>出走馬を登録すると、前走からの距離変更と過去の距離実績を比較します。</div>";return;}
  const distance=getSelectedDistance(),surface=document.getElementById("surface")?.value||"";
  if(!distance){host.innerHTML="<b>【距離変更・適性比較】</b><div class='small'>今回距離が未設定です。出馬表の距離を設定してください。</div>";return;}
- const allHorseNames=[...new Set(pastPerformances.map(p=>String(p.horseName||"").trim()).filter(Boolean))];
- const allCanonicalPastRows=allHorseNames.flatMap(name=>getCanonicalHorsePastRows(name).rows);
+ const pastRowsByHorse=new Map();
+ pastPerformances.forEach(p=>{const name=String(p.horseName||"").trim();if(!name)return;if(!pastRowsByHorse.has(name))pastRowsByHorse.set(name,[]);pastRowsByHorse.get(name).push(p);});
+ const canonicalByHorse=new Map();
+ pastRowsByHorse.forEach((records,name)=>canonicalByHorse.set(name,getCanonicalHorsePastRows(name,records).rows));
+ const allCanonicalPastRows=[...canonicalByHorse.values()].flat();
  const rows=horses.map(h=>{
-  const data=getCanonicalHorsePastRows(h.name),previous=data.rows[0]||null;
+  const data=canonicalByHorse.get(h.name)||[],previous=data[0]||null;
   const jockeyChange=classifyJockeyChange(previous?.jockey,h.jockey);
-  return {name:h.name,currentJockey:h.jockey||"",summary:summarizeDistanceChange(data.rows,distance,surface),previousJockey:previous?.jockey||"",jockeyChange,currentJockeyStats:summarizeJockeySurface(allCanonicalPastRows,h.jockey,surface),previousJockeyStats:summarizeJockeySurface(allCanonicalPastRows,previous?.jockey,surface)};
+  return {name:h.name,currentJockey:h.jockey||"",summary:summarizeDistanceChange(data,distance,surface),previousJockey:previous?.jockey||"",jockeyChange,currentJockeyStats:summarizeJockeySurface(allCanonicalPastRows,h.jockey,surface),previousJockeyStats:summarizeJockeySurface(allCanonicalPastRows,previous?.jockey,surface)};
  });
  const countLabel=s=>s.starts+"走・1着"+s.wins+"回・3着以内"+s.top3+"回";
+ const jockeyStatsLabel=v=>v.starts?v.starts+"走・"+v.wins+"勝・3着以内"+v.top3+"回":"実績データなし";
  const table=rows.map(x=>{
   const s=x.summary,p=s.previous;
   const change=s.delta===null?s.changeLabel:s.delta===0?"同距離":s.delta>0?"延長 +"+s.delta+"m":"短縮 "+Math.abs(s.delta)+"m";
   const band=s.band.starts?countLabel(s.band):"該当データなし";
   const exact=s.exact.starts?countLabel(s.exact):"該当なし";
-  const previous=p?escapeHTML(p.raceDate||"日付不明")+"<br>"+escapeHTML(p.course||"競馬場不明")+"・"+escapeHTML(p.surface||"馬場不明")+" "+escapeHTML(p.distance)+"m<br>着順 "+escapeHTML(p.finishPosition??"未記録")+"着／上がり "+escapeHTML(p.last3F??"未記録")+"秒":"過去走なし";
-  const confidence=s.band.starts>=5?"参考件数あり":s.band.starts>=2?"少数・参考":s.band.starts===1?"1走のみ":"データ不足";
-  const jockeyLabel=x.jockeyChange.status==="乗り替わり"?"乗り替わり":x.jockeyChange.status;
-  const jockeyCell=escapeHTML(x.previousJockey||"未取得")+" → "+escapeHTML(x.currentJockey||"未取得")+"<div class='small'><b>"+escapeHTML(jockeyLabel)+"</b></div>";
-  const jockeyStatsLabel=v=>v.starts?v.starts+"走・"+v.wins+"勝・3着以内"+v.top3+"回":"実績データなし";
-  const currentJockeyStats=escapeHTML(x.currentJockey||"今回騎手未取得")+"<div class='small'>"+jockeyStatsLabel(x.currentJockeyStats)+"</div>";
-  const previousJockeyStats=escapeHTML(x.previousJockey||"前走騎手未取得")+"<div class='small'>"+jockeyStatsLabel(x.previousJockeyStats)+"</div>";
-  return "<tr><td style='text-align:left'>"+horseProfileLink(x.name)+"</td><td>"+previous+"</td><td>"+s.currentDistance+"m</td><td><b>"+escapeHTML(change)+"</b></td><td>"+band+"<div class='small'>"+confidence+"</div></td><td>"+exact+"</td><td>"+jockeyCell+"</td><td>"+currentJockeyStats+"</td><td>"+previousJockeyStats+"</td></tr>";
+  const previous=p?escapeHTML(p.raceDate||"日付不明")+"／"+escapeHTML(p.course||"競馬場不明")+"・"+escapeHTML(p.surface||"馬場不明")+" "+escapeHTML(p.distance)+"m／"+escapeHTML(p.finishPosition??"未記録")+"着／上がり "+escapeHTML(p.last3F??"未記録")+"秒":"過去走なし";
+  const confidence=s.band.starts>=5?"5走以上":s.band.starts>=2?"少数":s.band.starts===1?"1走":"不足";
+  const jockeyCell=escapeHTML(x.previousJockey||"未取得")+" → "+escapeHTML(x.currentJockey||"未取得")+"<div class='small'><b>"+escapeHTML(x.jockeyChange.status)+"</b></div>";
+  const detail="<details><summary>詳細を開く</summary><div class='small' style='text-align:left;padding:6px 0'>前走："+previous+"<br>今回："+s.currentDistance+"m／"+escapeHTML(change)+"<br>今回と同馬場の距離帯（±200m）："+band+"（"+confidence+"）<br>同距離："+exact+"<br>今回騎手："+escapeHTML(x.currentJockey||"未取得")+"／"+jockeyStatsLabel(x.currentJockeyStats)+"<br>前走騎手："+escapeHTML(x.previousJockey||"未取得")+"／"+jockeyStatsLabel(x.previousJockeyStats)+"</div></details>";
+  return "<tr><td style='text-align:left;white-space:nowrap'>"+horseProfileLink(x.name)+"</td><td><b>"+escapeHTML(change)+"</b><div class='small'>"+escapeHTML(band)+"（"+confidence+"）</div></td><td>"+jockeyCell+"</td><td>"+escapeHTML(x.currentJockey||"未取得")+"<div class='small'>"+jockeyStatsLabel(x.currentJockeyStats)+"</div></td><td>"+detail+"</td></tr>";
  }).join("");
- host.innerHTML="<b>【距離変更・騎手変更・適性比較】</b><div class='small'>前走は馬ごとの最新JRA公式確定過去走。距離実績は今回と同じ芝・ダートの±200mを集計。騎手実績は登録済みのJRA公式確定過去走から、今回と同じ芝・ダートでの全馬通算を集計します。</div><div style='overflow-x:auto'><table><tr><th>馬名</th><th>前走</th><th>今回距離</th><th>距離変更</th><th>今回距離帯</th><th>同距離</th><th>騎手変更（前走→今回）</th><th>今回騎手の同馬場実績</th><th>前走騎手の同馬場実績</th></tr>"+table+"</table></div><div class='small'>騎手実績は今回の芝・ダートに限定した登録済み公式過去走の出走数・勝利数・3着以内数です。乗り替わり自体を自動的にプラス／マイナスとは判定せず、期待値・勝率にもまだ反映しません。データ不足や未記録項目は推測しません。</div>";
+ host.innerHTML="<b>【距離変更・騎手変更・適性比較】</b><div class='small'>今回："+escapeHTML(surface||"馬場未設定")+"・"+distance+"m｜まず全馬の変更点を一覧し、必要な馬だけ詳細を開いて比較できます。</div><div style='overflow-x:auto'><table><tr><th>馬名</th><th>距離変更・距離帯実績</th><th>騎手変更（前走→今回）</th><th>今回騎手の同馬場実績</th><th>詳細</th></tr>"+table+"</table></div><div class='small'>騎手実績は今回の芝・ダートに限定した登録済みJRA公式確定過去走の全馬通算です。過去走は馬ごとに一度だけ正規化して再利用し、重複集計を避けます。乗り替わり自体を自動加点・減点せず、期待値・勝率には未反映です。未記録は推測しません。</div>";
 }
 function showHorses(){
  const box=document.getElementById("results");
