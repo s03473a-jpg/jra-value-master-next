@@ -1141,6 +1141,6 @@ test("backup export includes an inventory while legacy version-1 backups remain 
     counts: { horses: 2, predictions: 1, history: 3, pastPerformances: 4, raceRecords: 5, commonMemos: 6, total: 21 }
   };
   assert.equal(h.validateBackup(withInventory), "");
-  assert.match(html, /const counts=\\{horses:horses\\.length,predictions:predictions\\.length,history:history\\.length,pastPerformances:pastPerformances\\.length,raceRecords:raceRecords\\.length,commonMemos:Object\\.keys\\(commonMemos\\|\\|\\{\\}\\)\\.length\\}/);
-  assert.match(html, /exportedAt:new Date\\(\\)\\.toISOString\\(\\),counts,data/);
+  assert.ok(html.includes("const counts={horses:horses.length,predictions:predictions.length,history:history.length,pastPerformances:pastPerformances.length,raceRecords:raceRecords.length,commonMemos:Object.keys(commonMemos||{}).length}"));
+  assert.ok(html.includes("exportedAt:new Date().toISOString(),counts,data"));
 });
