@@ -1450,7 +1450,7 @@ test("result saving and entry-card registration stop on ambiguous existing ident
   assert.match(resultSource, /誤更新防止のため結果保存を中止しました/);
 
   const entrySource = declarations.get("registerEntryCardUnlocked");
-  assert.match(entrySource, /matchingRaceRecords=raceRecords\.filter\(r=>r\.raceKey===raceKey\)/);
+  assert.match(entrySource, /matchingRaceRecords=raceRecords\.filter\(r=>sameRaceRecordIdentity\(r,/);
   assert.match(entrySource, /matchingRaceRecords\.length>1/);
   assert.match(entrySource, /誤更新防止のため出馬表登録を中止しました/);
 });
