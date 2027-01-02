@@ -1415,3 +1415,16 @@ test("record mutations stop when identifiers or overwrite keys are ambiguous", (
   assert.match(source("overwritePastPerformanceBulkUnlocked"), /existingRaceKeys\.some/);
   assert.doesNotMatch(source("registerEntryCardUnlocked"), /horses\.find\(x=>Number\(x\.horseNumber\)/);
 });
+
+
+test("result saving and entry-card registration stop on ambiguous existing identifiers", () => {
+  const resultSource = declarations.get("saveResultUnlocked");
+  assert.match(resultSource, /matchingPredictions=predictions\.filter\(x=>x\.id===id\)/);
+  assert.match(resultSource, /matchingPredictions\.length!==1/);
+  assert.match(resultSource, /誤更新防止のため結果保存を中止しました/);
+
+  const entrySource = declarations.get("registerEntryCardUnlocked");
+  assert.match(entrySource, /matchingRaceRecords=raceRecords\.filter\(r=>r\.raceKey===raceKey\)/);
+  assert.match(entrySource, /matchingRaceRecords\.length>1/);
+  assert.match(entrySource, /誤更新防止のため出馬表登録を中止しました/);
+});

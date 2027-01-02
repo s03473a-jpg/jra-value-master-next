@@ -2148,7 +2148,9 @@ async function registerEntryCardUnlocked(){
  const raceNumber=Number((String(meta.race||"").match(/(\d+)R/i)||[])[1]||0)||null;
  const raceKey=[meta.date||"",meta.course||"",raceNumber||"",distance||"",meta.surface||""].join("|");
  const raceRecord={id:"race-"+raceKey.replace(/[^0-9A-Za-z一-龠ぁ-んァ-ヶ_-]/g,"_"),raceKey,raceDate:meta.date||null,course:meta.course||null,raceNumber,distance,surface:meta.surface||null,fieldSize:next.length,going:document.getElementById("going")?.value||null,startTime:meta.startTime||null,meeting:meta.meeting||null,ageCondition:meta.ageCondition||null,raceClass:meta.raceClass||null,sexCondition:meta.sexCondition||null,weightCondition:meta.weightCondition||null,courseDirection:meta.direction||null,sourceName:"JRA公式貼付",recordedAt:new Date().toISOString()};
- const existingRaceIndex=raceRecords.findIndex(r=>r.raceKey===raceKey);
+ const matchingRaceRecords=raceRecords.filter(r=>r.raceKey===raceKey);
+ if(meta.date&&meta.course&&distance&&meta.surface&&matchingRaceRecords.length>1){if(button)button.disabled=false;alert("同じレース識別キーのレース共通情報が複数あります。誤更新防止のため出馬表登録を中止しました。既存データは変更していません。");return;}
+ const existingRaceIndex=matchingRaceRecords.length===1?raceRecords.indexOf(matchingRaceRecords[0]):-1;
  if(meta.date&&meta.course&&distance&&meta.surface){if(existingRaceIndex>=0)raceRecords[existingRaceIndex]={...raceRecords[existingRaceIndex],...raceRecord,id:raceRecords[existingRaceIndex].id};else raceRecords=[raceRecord,...raceRecords];}
  horses=next;
  const registrationWrites=[["jraHorsesV1",horses]];
@@ -2301,8 +2303,10 @@ function updateWinnerOptions(){
 async function saveResultUnlocked(){
  const id=document.getElementById("predictionSelect").value;
  const winner=document.getElementById("winnerSelect").value;
- const p=predictions.find(x=>x.id===id);
- if(!p||!winner){alert("対象レースと1着馬を選択してください。");return;}
+ const matchingPredictions=predictions.filter(x=>x.id===id);
+ if(!winner||!matchingPredictions.length){alert("対象レースと1着馬を選択してください。");return;}
+ if(matchingPredictions.length!==1){alert("同じ予測IDの記録が複数あります。誤更新防止のため結果保存を中止しました。データを変更していません。");return;}
+ const p=matchingPredictions[0];
  const previousWinner=p.winner,previousResultAt=p.resultAt;
  p.winner=winner;p.resultAt=new Date().toISOString();
  if(!await persistAndWait("jraPredictionsV1",predictions)){p.winner=previousWinner;p.resultAt=previousResultAt;return;}
