@@ -652,7 +652,7 @@ async function runIsolatedStorageSelfTest(){
   });
   if(button)button.disabled=false;
   output.textContent=passed
-   ?"テスト成功：専用領域への書き込み・読み戻しが一致しました。テスト用データベース："+(removed?"削除済み":"削除待ち（ブラウザが使用中のため後で削除される場合があります）")+"。アプリ本体のIndexedDB・localStorage・登録データは変更していません。"
+   ?"テスト成功：専用領域への書き込み・読み戻しが一致しました。テスト用データベース："+(removed?"削除済み":"削除待ち（ブラウザが使用中のため後で削除される場合があります）")+"。アプリ本体のIndexedDB・旧保存領域・登録データは変更していません。"
    :"テスト失敗："+(errorMessage||"原因を特定できませんでした")+"。専用テスト領域："+(removed?"削除済み":"削除待ち")+"。アプリ本体の保存データは変更していません。";
  }
 }
