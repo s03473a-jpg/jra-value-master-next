@@ -2724,7 +2724,7 @@ function attachCompactDateInput(id,label){
 attachCompactDateInput("pastRaceDate","レース日");
 attachCompactDateInput("pastSourcePublishedAt","資料の掲載・更新日");
 document.getElementById("course").addEventListener("change",()=>{renderTreasureScout();});
-document.getElementById("surface").addEventListener("change",()=>{updateCourseChangeStatus();renderTreasureScout();});
+document.getElementById("surface").addEventListener("change",()=>{updateCourseChangeStatus();renderTreasureScout();renderDistanceChangeComparison();});
 document.getElementById("previousCourseLayout").addEventListener("change",updateCourseChangeStatus);
 document.getElementById("courseLayout").addEventListener("change",updateCourseChangeStatus);
 document.getElementById("distance").addEventListener("change",()=>{
@@ -2732,8 +2732,9 @@ document.getElementById("distance").addEventListener("change",()=>{
  custom.style.display=document.getElementById("distance").value==="other"?"block":"none";
  if(document.getElementById("distance").value!=="other")custom.value="";
  renderTreasureScout();
+ renderDistanceChangeComparison();
 });
-document.getElementById("customDistance").addEventListener("input",()=>{renderTreasureScout();});
+document.getElementById("customDistance").addEventListener("input",()=>{renderTreasureScout();renderDistanceChangeComparison();});
 // IndexedDBの初期化待ちで画面全体の操作をロックしない。
 const storageNotice=document.createElement("div");
 storageNotice.id="storageInitNotice";
