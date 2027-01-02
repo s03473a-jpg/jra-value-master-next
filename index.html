@@ -453,8 +453,9 @@ async function initializeStorage(){
   try{const raw=localStorage.getItem(key);if(raw!==null)legacy=JSON.parse(raw);}catch(e){}
   const legacyHasData=Array.isArray(legacy)?legacy.length>0:(legacy&&typeof legacy==="object"?Object.keys(legacy).length>0:false);
   // 移行済みなのに保存キーが欠落し、旧保存領域に実データが残っている場合は空データで補完しない。
-  if(migrationState.found&&!stored.found&&legacyHasData){
-   const error=new Error("移行済みのIndexedDB保存キー「"+key+"」が見つからず、旧保存領域にはデータが残っています。データ保護のため自動初期化を停止しました。");
+  if(migrationState.found&&legacyHasData&&(!stored.found||(stored.found&&(Array.isArray(stored.value)?stored.value.length===0:(stored.value&&typeof stored.value==="object"?Object.keys(stored.value).length===0:stored.value==null))))){
+   const reason=!stored.found?"見つかりません":"空の状態です";
+   const error=new Error("移行済みのIndexedDB保存キー「"+key+"」は"+reason+"が、旧保存領域にはデータが残っています。データ保護のため自動初期化を停止しました。");
    error.code="APP_STORAGE_KEY_MISSING_AFTER_MIGRATION";
    throw error;
   }
