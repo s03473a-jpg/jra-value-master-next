@@ -817,7 +817,8 @@ async function persistAndWait(key,value){
  beginAppStorageWrite();
  const operation=appStorageWriteQueue.then(async()=>{
   if(appStorageWriteFailed)throw new Error("以前のIndexedDB保存エラーが残っています。");
-  await writeAppStorageWithEmptyIntent(appStorageDb,key,value);
+  try{await writeAppStorageWithEmptyIntent(appStorageDb,key,value);}
+  catch(error){appStorageWriteFailed=true;throw error;}
   appStorageCache.set(key,value);
   appStorageChangedKeys.add(key);
  });
