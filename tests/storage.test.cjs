@@ -1403,3 +1403,15 @@ test("production DB self-test refuses to run when app storage is not ready", asy
   await h.runProductionStorageSelfTest();
   assert.match(elements.productionStorageSelfTestResult.textContent, /準備できていない/);
 });
+
+test("record mutations stop when identifiers or overwrite keys are ambiguous", () => {
+  const source = name => declarations.get(name);
+  assert.match(source("deletePastPerformanceUnlocked"), /matches\.length!==1/);
+  assert.match(source("deleteRaceRecordUnlocked"), /matches\.length!==1/);
+  assert.match(source("deleteSelectedPastPerformancesUnlocked"), /重複IDがあります/);
+  assert.match(source("deleteSelectedRaceRecordsUnlocked"), /重複したレース識別キーがあります/);
+  assert.match(source("savePastPerformanceEditUnlocked"), /matchingRecords\.length!==1/);
+  assert.match(source("overwritePastPerformanceBulkUnlocked"), /existingPastKeys\.some/);
+  assert.match(source("overwritePastPerformanceBulkUnlocked"), /existingRaceKeys\.some/);
+  assert.doesNotMatch(source("registerEntryCardUnlocked"), /horses\.find\(x=>Number\(x\.horseNumber\)/);
+});
