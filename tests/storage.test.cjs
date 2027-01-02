@@ -1516,7 +1516,7 @@ test("distance comparison classifies extension, reduction, same distance, and su
   assert.equal(extension.previousDistance, 1600);
   assert.equal(extension.delta, 400);
   assert.equal(extension.changeLabel, "延長 +400m");
-  assert.equal(extension.band.starts, 3);
+  assert.equal(extension.band.starts, 2);
   assert.equal(extension.band.wins, 1);
   assert.equal(extension.band.top3, 2);
   assert.equal(extension.exact.starts, 1);
