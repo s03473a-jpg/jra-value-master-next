@@ -930,6 +930,25 @@ test("completed migration stops safely when an IndexedDB key is missing but lega
   assert.equal(h.context.appStorageReady, false);
 });
 
+test("completed migration stops safely when an existing IndexedDB key is empty but legacy data remains", async () => {
+  const h = await makeHarness();
+  h.context.appStorageReady = false;
+  await putInitial(h.db, "__jraStorageMigrationV2", true);
+  await putInitial(h.db, "jraHorsesV1", []);
+  h.context.localStorage.setItem("jraHorsesV1", JSON.stringify([{ name: "Legacy Horse Still Present" }]));
+
+  // An empty existing key is just as ambiguous as a missing key after migration.
+  await assert.rejects(
+    h.context.initializeStorage(),
+    error => error.code === "APP_STORAGE_KEY_MISSING_AFTER_MIGRATION"
+  );
+
+  assert.equal(h.context.appStorageCache.has("jraHorsesV1"), false);
+  assert.deepEqual(await read(h.db, "jraHorsesV1"), []);
+  assert.equal(h.context.appStorageReady, false);
+  assert.equal(h.context.localStorage.getItem("jraHorsesV1"), JSON.stringify([{ name: "Legacy Horse Still Present" }]));
+});
+
 test("completed migration may initialize a genuinely new empty key when no legacy data exists", async () => {
   const h = await makeHarness();
   h.context.appStorageReady = false;
