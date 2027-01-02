@@ -707,9 +707,10 @@ test("failed race-record deletion restores the original race list", async () => 
   assert.deepEqual(h.context.raceRecords.map(x => x.raceKey), ["race-1", "race-2"]);
 });
 
-test("overlapping prediction and result saves are serialized across mutation and rollback", async () => {
+test("overlapping prediction and result saves stop after the first transaction fails", async () => {
   const h = await makeHarness();
   const existing = { id: "existing", winner: null, resultAt: null, horses: [{ name: "Horse A" }] };
+  await putInitial(h.db, "jraPredictionsV1", [existing]);
   h.context.predictions = [existing];
   h.context.lastCalculated = true;
   h.context.horses = [{ name: "Horse B", probability: 0.4, ev: 1.1 }];
@@ -727,8 +728,9 @@ test("overlapping prediction and result saves are serialized across mutation and
   const second = h.context.saveResult();
   await Promise.all([first, second]);
   assert.equal(h.context.predictions.length, 1, "failed new prediction must be rolled back");
-  assert.equal(h.context.predictions[0].winner, "Horse A", "queued result save must remain applied");
-  assert.equal(JSON.stringify(await read(h.db, "jraPredictionsV1")), JSON.stringify(h.context.predictions));
+  assert.equal(h.context.predictions[0].winner, null, "queued result save must be rolled back after the earlier write failure");
+  assert.equal(JSON.stringify(await read(h.db, "jraPredictionsV1")), JSON.stringify([existing]));
+  assert.equal(h.context.appStorageWriteFailed, true);
 });
 
 
