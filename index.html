@@ -449,8 +449,10 @@ async function requestPersistentStorage(){
  status.textContent="ブラウザへ保存領域の保護を依頼しています…";
  try{
   const granted=await storage.persist();
-  status.textContent=granted?"ブラウザが永続保存を許可しました。":"ブラウザは永続保存を許可しませんでした。JSONバックアップを別の場所に保管してください。";
   await updateStorageProtectionStatus();
+  status.textContent=granted
+   ?"ブラウザが永続保存を許可しました。"
+   :"ブラウザは永続保存を許可しませんでした（未許可のままです）。ブラウザの判断で依頼が自動的に拒否される場合があります。アプリの保存データは変更されていません。JSONバックアップを別の場所に保管してください。";
  }catch(e){
   status.textContent="永続保存を依頼できませんでした。保存データは変更していません。JSONバックアップを別の場所に保管してください。";
   if(button){button.disabled=false;button.textContent="ブラウザに保存領域の保護を依頼";}
