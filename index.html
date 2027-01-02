@@ -398,14 +398,15 @@ function updateAppStorageSaveStatus(state){
  el.textContent=labels[state]||labels.ready;
 }
 function beginAppStorageWrite(){
- if(appStoragePendingWrites===0)appStorageWriteFailed=false;
+ // 一度でも書き込みに失敗したら、ページ再読込で保存内容を再確認するまで失敗状態を維持する。
+ // 次の書き込み開始で失敗フラグを消すと、バックアップ安全判定を誤って通過するため。
  appStoragePendingWrites++;
- updateAppStorageSaveStatus("saving");
+ updateAppStorageSaveStatus(appStorageWriteFailed?"error":"saving");
 }
 function finishAppStorageWrite(success){
  if(!success)appStorageWriteFailed=true;
  appStoragePendingWrites=Math.max(0,appStoragePendingWrites-1);
- if(appStoragePendingWrites>0)updateAppStorageSaveStatus("saving");
+ if(appStoragePendingWrites>0)updateAppStorageSaveStatus(appStorageWriteFailed?"error":"saving");
  else{updateAppStorageSaveStatus(appStorageWriteFailed?"error":"saved");if(typeof updateStorageProtectionStatus==="function")updateStorageProtectionStatus();}
 }
 function getStorageQuotaPercent(estimate){
