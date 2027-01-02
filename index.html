@@ -420,10 +420,26 @@ function readAppStorage(db,key){
   req.onerror=()=>reject(req.error||new Error("IndexedDB読み込み失敗"));
  });
 }
+function isEmptyAppStorageValue(value){
+ return Array.isArray(value)?value.length===0:(value&&typeof value==="object"?Object.keys(value).length===0:value==null);
+}
 function writeAppStorage(db,key,value){
  return new Promise((resolve,reject)=>{
   const tx=db.transaction("appData","readwrite");
   tx.objectStore("appData").put({key,value});
+  tx.oncomplete=()=>resolve();
+  tx.onerror=()=>reject(tx.error||new Error("IndexedDB保存失敗"));
+  tx.onabort=()=>reject(tx.error||new Error("IndexedDB保存中断"));
+ });
+}
+function writeAppStorageWithEmptyIntent(db,key,value){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction("appData","readwrite");
+  const store=tx.objectStore("appData");
+  store.put({key,value});
+  const intentKey="__jraIntentionalEmptyV1:"+key;
+  if(isEmptyAppStorageValue(value))store.put({key:intentKey,value:true});
+  else store.delete(intentKey);
   tx.oncomplete=()=>resolve();
   tx.onerror=()=>reject(tx.error||new Error("IndexedDB保存失敗"));
   tx.onabort=()=>reject(tx.error||new Error("IndexedDB保存中断"));
@@ -452,9 +468,11 @@ async function initializeStorage(){
   let legacy=null;
   try{const raw=localStorage.getItem(key);if(raw!==null)legacy=JSON.parse(raw);}catch(e){}
   const legacyHasData=Array.isArray(legacy)?legacy.length>0:(legacy&&typeof legacy==="object"?Object.keys(legacy).length>0:false);
-  // 移行済みなのに保存キーが欠落し、旧保存領域に実データが残っている場合は空データで補完しない。
-  if(migrationState.found&&!stored.found&&legacyHasData){
-   const error=new Error("移行済みのIndexedDB保存キー「"+key+"」が見つからず、旧保存領域にはデータが残っています。データ保護のため自動初期化を停止しました。");
+  // 移行済みなのに保存キーが欠落、または意図的な空保存の記録なしに空で、旧領域に実データが残る場合は停止する。
+  const emptyIntent=stored.found&&isEmptyAppStorageValue(stored.value)?await readAppStorage(appStorageDb,"__jraIntentionalEmptyV1:"+key):{found:false};
+  if(migrationState.found&&legacyHasData&&(!stored.found||(isEmptyAppStorageValue(stored.value)&&!(emptyIntent.found&&emptyIntent.value===true)))){
+   const reason=!stored.found?"見つかりません":"意図的な空保存の記録がありません";
+   const error=new Error("移行済みのIndexedDB保存キー「"+key+"」は"+reason+"が、旧保存領域にはデータが残っています。データ保護のため自動初期化を停止しました。");
    error.code="APP_STORAGE_KEY_MISSING_AFTER_MIGRATION";
    throw error;
   }
@@ -516,7 +534,7 @@ function persist(key,value){
   try{localStorage.setItem(key,JSON.stringify(value));finishAppStorageWrite(true);return true;}
   catch(e){appStorageCache.set(key,previous);finishAppStorageWrite(false);alert("端末内への保存に失敗しました。ブラウザの空き容量や設定を確認してください。");return false;}
  }
- appStorageWriteQueue=appStorageWriteQueue.then(()=>writeAppStorage(appStorageDb,key,value)).then(()=>finishAppStorageWrite(true)).catch(e=>{
+ appStorageWriteQueue=appStorageWriteQueue.then(()=>writeAppStorageWithEmptyIntent(appStorageDb,key,value)).then(()=>finishAppStorageWrite(true)).catch(e=>{
   console.error("IndexedDB保存エラー:",key,e);
   if(appStorageCache.get(key)===value)appStorageCache.set(key,previous);
   finishAppStorageWrite(false);
@@ -531,7 +549,7 @@ async function persistAndWait(key,value){
   catch(e){finishAppStorageWrite(false);alert("端末内への保存に失敗しました。ブラウザの空き容量や設定を確認してください。");return false;}
  }
  const operation=appStorageWriteQueue.then(async()=>{
-  await writeAppStorage(appStorageDb,key,value);
+  await writeAppStorageWithEmptyIntent(appStorageDb,key,value);
   appStorageCache.set(key,value);
   appStorageChangedKeys.add(key);
  });
@@ -570,7 +588,7 @@ async function persistBatch(entries){
  beginAppStorageWrite();
  const operation=appStorageWriteQueue.then(()=>new Promise((resolve,reject)=>{
   let tx;
-  try{tx=appStorageDb.transaction("appData","readwrite");const store=tx.objectStore("appData");items.forEach(item=>store.put({key:item.key,value:item.value}));}
+  try{tx=appStorageDb.transaction("appData","readwrite");const store=tx.objectStore("appData");items.forEach(item=>{store.put({key:item.key,value:item.value});const intentKey="__jraIntentionalEmptyV1:"+item.key;if(isEmptyAppStorageValue(item.value))store.put({key:intentKey,value:true});else store.delete(intentKey);});}
   catch(e){reject(e);return;}
   tx.oncomplete=()=>{items.forEach(item=>{appStorageCache.set(item.key,item.value);appStorageChangedKeys.add(item.key);});resolve();};
   tx.onerror=()=>reject(tx.error||new Error("一括保存失敗"));
