@@ -51,6 +51,7 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 <header>
 <h1>JRA VALUE MASTER</h1>
 <div class="sub">JRA競馬分析・期待値計算ツール</div>
+<div id="storageSaveStatus" class="status">保存状態：起動時のデータ確認前です。</div>
 </header>
 
 <section id="pastDataPage" class="data-page-view" aria-hidden="true">
@@ -290,7 +291,6 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 <label class="small" for="backupFile">JSONバックアップを選択して復元（既存データと統合）</label>
 <input id="backupFile" type="file" accept=".json,application/json">
 <div id="backupStatus" class="status">JSONバックアップはこのアプリで作成したファイルに対応します。JRA公式PDFや公式ページのデータを読み込む機能ではありません。</div>
-<div id="storageSaveStatus" class="status">保存状態：起動時のデータ確認前です。</div>
 <button id="restoreBackupButton" class="secondary" onclick="restoreBackup()" disabled>選択したバックアップを統合</button>
 <button class="secondary" onclick="clearHorses()">出走馬をクリア</button>
 <div class="small">記録はこのブラウザ内に保存されます。同じ端末・ブラウザで利用してください。ブラウザのデータ消去や端末変更で消える場合があるため、定期的にCSVまたはJSONでバックアップしてください。JSON復元は既存記録を残して統合します。</div>
@@ -2268,6 +2268,7 @@ function handleStorageInitializationFailure(e){
  console.error("IndexedDB初期化失敗:",e);
  if(appStorageDb){
   appStorageInitializationFailed=true;
+  updateAppStorageSaveStatus("error");
   // DBを開けた後の読込・移行失敗時は、未確認データへの上書きを防ぐため操作をロックする。
   document.body.style.pointerEvents="none";
   storageNotice.textContent="端末内データの読み込みに失敗しました。保存件数は未確認です。登録・上書き操作をせず、再読み込みまたはバックアップを確認してください。";
@@ -2276,6 +2277,7 @@ function handleStorageInitializationFailure(e){
  }
  // IndexedDB自体を利用できない場合に限り、従来のlocalStorage動作へフォールバックする。
  storageNotice.textContent="IndexedDBを利用できません。既存のlocalStorageデータで動作しています。大容量データの保存には対応できない場合があります。";
+  updateAppStorageSaveStatus("ready");
  document.body.style.pointerEvents="auto";
  updateCourseChangeStatus();
  showHorses();refreshPredictionSelect();showHistory();renderPastPerformanceList();
