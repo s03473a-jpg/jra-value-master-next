@@ -290,6 +290,7 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 <label class="small" for="backupFile">JSONバックアップを選択して復元（既存データと統合）</label>
 <input id="backupFile" type="file" accept=".json,application/json">
 <div id="backupStatus" class="status">JSONバックアップはこのアプリで作成したファイルに対応します。JRA公式PDFや公式ページのデータを読み込む機能ではありません。</div>
+<div id="storageSaveStatus" class="status">保存状態：起動時のデータ確認前です。</div>
 <button id="restoreBackupButton" class="secondary" onclick="restoreBackup()" disabled>選択したバックアップを統合</button>
 <button class="secondary" onclick="clearHorses()">出走馬をクリア</button>
 <div class="small">記録はこのブラウザ内に保存されます。同じ端末・ブラウザで利用してください。ブラウザのデータ消去や端末変更で消える場合があるため、定期的にCSVまたはJSONでバックアップしてください。JSON復元は既存記録を残して統合します。</div>
@@ -377,6 +378,23 @@ const APP_STORAGE_MIGRATION_KEY="__jraStorageMigrationV2";
 const appStorageCache=new Map();
 let appStorageDb=null,appStorageReady=false,appStorageInitializationFailed=false,appStorageWriteQueue=Promise.resolve();
 const appStorageChangedKeys=new Set();
+let appStoragePendingWrites=0,appStorageWriteFailed=false;
+function updateAppStorageSaveStatus(state){
+ const el=document.getElementById("storageSaveStatus");if(!el)return;
+ const labels={ready:"保存状態：読み込み完了（変更なし）",saving:"保存状態：保存中…",saved:"保存状態：保存完了",error:"保存状態：保存エラー。操作を止め、JSONバックアップを確認してください。"};
+ el.textContent=labels[state]||labels.ready;
+}
+function beginAppStorageWrite(){
+ if(appStoragePendingWrites===0)appStorageWriteFailed=false;
+ appStoragePendingWrites++;
+ updateAppStorageSaveStatus("saving");
+}
+function finishAppStorageWrite(success){
+ if(!success)appStorageWriteFailed=true;
+ appStoragePendingWrites=Math.max(0,appStoragePendingWrites-1);
+ if(appStoragePendingWrites>0)updateAppStorageSaveStatus("saving");
+ else updateAppStorageSaveStatus(appStorageWriteFailed?"error":"saved");
+}
 // 保存先のキャッシュを初期化してから、画面データを読み込む。
 horses=loadArray("jraHorsesV1");
 predictions=loadArray("jraPredictionsV1");
@@ -486,21 +504,24 @@ function persist(key,value){
  appStorageChangedKeys.add(key);
  const previous=appStorageCache.get(key);
  appStorageCache.set(key,value);
+ beginAppStorageWrite();
  if(!appStorageReady){
-  try{localStorage.setItem(key,JSON.stringify(value));return true;}
-  catch(e){appStorageCache.set(key,previous);alert("端末内への保存に失敗しました。ブラウザの空き容量や設定を確認してください。");return false;}
+  try{localStorage.setItem(key,JSON.stringify(value));finishAppStorageWrite(true);return true;}
+  catch(e){appStorageCache.set(key,previous);finishAppStorageWrite(false);alert("端末内への保存に失敗しました。ブラウザの空き容量や設定を確認してください。");return false;}
  }
- appStorageWriteQueue=appStorageWriteQueue.then(()=>writeAppStorage(appStorageDb,key,value)).catch(e=>{
+ appStorageWriteQueue=appStorageWriteQueue.then(()=>writeAppStorage(appStorageDb,key,value)).then(()=>finishAppStorageWrite(true)).catch(e=>{
   console.error("IndexedDB保存エラー:",key,e);
   if(appStorageCache.get(key)===value)appStorageCache.set(key,previous);
+  finishAppStorageWrite(false);
   alert("IndexedDBへの保存に失敗しました。操作を止め、JSONバックアップを確認してください。");
  });
  return true;
 }
 async function persistAndWait(key,value){
+ beginAppStorageWrite();
  if(!appStorageReady){
-  try{localStorage.setItem(key,JSON.stringify(value));appStorageCache.set(key,value);appStorageChangedKeys.add(key);return true;}
-  catch(e){alert("端末内への保存に失敗しました。ブラウザの空き容量や設定を確認してください。");return false;}
+  try{localStorage.setItem(key,JSON.stringify(value));appStorageCache.set(key,value);appStorageChangedKeys.add(key);finishAppStorageWrite(true);return true;}
+  catch(e){finishAppStorageWrite(false);alert("端末内への保存に失敗しました。ブラウザの空き容量や設定を確認してください。");return false;}
  }
  const operation=appStorageWriteQueue.then(async()=>{
   await writeAppStorage(appStorageDb,key,value);
@@ -508,8 +529,9 @@ async function persistAndWait(key,value){
   appStorageChangedKeys.add(key);
  });
  appStorageWriteQueue=operation.catch(()=>{});
- try{await operation;return true;}
+ try{await operation;finishAppStorageWrite(true);return true;}
  catch(e){
+  finishAppStorageWrite(false);
   console.error("IndexedDB保存エラー:",key,e);
   alert("IndexedDBへの保存に失敗しました。操作を止め、JSONバックアップを確認してください。");
   return false;
@@ -525,16 +547,20 @@ async function persistBatch(entries){
    return false;
   }
   const oldValues=new Map();
+  beginAppStorageWrite();
   try{
    for(const item of items){oldValues.set(item.key,localStorage.getItem(item.key));localStorage.setItem(item.key,JSON.stringify(item.value));}
    items.forEach(item=>{appStorageCache.set(item.key,item.value);appStorageChangedKeys.add(item.key);});
+   finishAppStorageWrite(true);
    return true;
   }catch(e){
    for(const [key,raw] of oldValues){try{if(raw===null)localStorage.removeItem(key);else localStorage.setItem(key,raw);}catch(restoreError){console.error(restoreError);}}
+   finishAppStorageWrite(false);
    alert("端末内への一括保存に失敗しました。変更は確定していません。");
    return false;
   }
  }
+ beginAppStorageWrite();
  const operation=appStorageWriteQueue.then(()=>new Promise((resolve,reject)=>{
   let tx;
   try{tx=appStorageDb.transaction("appData","readwrite");const store=tx.objectStore("appData");items.forEach(item=>store.put({key:item.key,value:item.value}));}
@@ -544,8 +570,9 @@ async function persistBatch(entries){
   tx.onabort=()=>reject(tx.error||new Error("一括保存中断"));
  }));
  appStorageWriteQueue=operation.catch(()=>{});
- try{await operation;return true;}
+ try{await operation;finishAppStorageWrite(true);return true;}
  catch(e){
+  finishAppStorageWrite(false);
   console.error("IndexedDB一括保存エラー:",e);
   alert("一括保存に失敗しました。変更は確定していません。JSONバックアップを保持してください。");
   return false;
@@ -1954,14 +1981,16 @@ async function exportBackup(){
  await runReadyStorageMutation(async()=>{
   // 先に受け付けた登録・編集・復元をすべて完了させてから一貫した状態を出力する。
   await appStorageWriteQueue;
-  const payload={app:"JRA VALUE MASTER",version:1,exportedAt:new Date().toISOString(),data:{
+  const counts={horses:horses.length,predictions:predictions.length,history:history.length,pastPerformances:pastPerformances.length,raceRecords:raceRecords.length,commonMemos:Object.keys(commonMemos||{}).length};
+  counts.total=Object.values(counts).reduce((sum,count)=>sum+count,0);
+  const payload={app:"JRA VALUE MASTER",version:1,exportedAt:new Date().toISOString(),counts,data:{
    horses,predictions,history,pastPerformances,raceRecords,commonMemos
   }};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json;charset=utf-8"});
   const url=URL.createObjectURL(blob);
   const a=document.createElement("a");a.href=url;a.download="jra_value_master_backup.json";a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
-  document.getElementById("backupStatus").textContent="JSONバックアップを作成しました。ファイルを安全な場所にも保管してください。";
+  document.getElementById("backupStatus").textContent="JSONバックアップを作成しました（出走馬 "+counts.horses+"頭／予測 "+counts.predictions+"件／結果 "+counts.history+"件／過去走 "+counts.pastPerformances+"件／レース共通情報 "+counts.raceRecords+"件／メモ "+counts.commonMemos+"件）。ファイルを安全な場所にも保管してください。";
  });
 }
 function validateBackup(data){
@@ -2264,6 +2293,7 @@ const storageInitializationPromise=initializeStorage().then(async()=>{
   if(value!==undefined)persist(key,value);
  }
  await appStorageWriteQueue;
+ updateAppStorageSaveStatus("ready");
  storageNotice.textContent="端末内データ：読み込み完了（IndexedDB）";
  const pastStorageState=document.getElementById("pastStorageStatus");if(pastStorageState)pastStorageState.innerHTML="<b>保存状態：</b>端末内データの読み込み完了<br><span class=\"small\">保存先：このブラウザのIndexedDB。過去走 "+pastPerformances.length+"件／レース共通情報 "+raceRecords.length+"件。別のブラウザ・端末とは共有されません。</span>";
  document.body.style.pointerEvents="auto";
