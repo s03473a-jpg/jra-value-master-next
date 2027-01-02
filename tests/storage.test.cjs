@@ -573,7 +573,7 @@ test("restoreBackup commits all six datasets before replacing in-memory state", 
   const h = await makeHarness();
   setupRestoreState(h.context);
   await h.context.restoreBackup();
-  assert.equal(JSON.stringify(h.context.horses.map(x => x.name)), JSON.stringify(["Existing Horse", "Backup Horse"]));
+  assert.equal(JSON.stringify(h.context.horses.map(x => x.name)), JSON.stringify(["Existing Horse", "Backup Horse"]), "restore did not commit; alerts=" + JSON.stringify(h.alerts) + "; pendingBackup=" + JSON.stringify(h.context.pendingBackup));
   assert.equal(JSON.stringify(h.context.predictions.map(x => x.id)), JSON.stringify(["existing-prediction", "backup-prediction"]));
   assert.equal(JSON.stringify(h.context.history.map(x => x.date)), JSON.stringify(["existing-history", "backup-history"]));
   assert.equal(JSON.stringify(h.context.pastPerformances.map(x => x.id)), JSON.stringify(["existing-past", "backup-past"]));
@@ -825,6 +825,7 @@ function makeFailureHarness(hasDatabase) {
     document: { body, elements, getElementById(id) { return elements[id] || null; } },
     storageNotice: { textContent: "" },
     console: { error() {} },
+    updateAppStorageSaveStatus() {},
     updateCourseChangeStatus() {},
     showHorses() {},
     refreshPredictionSelect() {},
