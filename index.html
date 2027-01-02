@@ -64,6 +64,12 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
  <button type="button" class="secondary" id="runStorageSelfTestButton" onclick="runIsolatedStorageSelfTest()">保存機能を安全テスト</button>
  <div id="storageSelfTestResult" class="small" aria-live="polite">まだテストしていません。</div>
 </div>
+<div class="status" id="productionStorageSelfTestPanel">
+ <b>アプリ本体DBの一時保存テスト</b>
+ <div class="small">アプリ本体のIndexedDB内に一時キーを同一トランザクションで書き込み・読み戻し・削除します。既存の馬データ・予想・履歴・メモ・JRA公式データは読み書きしません。保存処理が実行中またはエラー状態の場合はテストを中止します。</div>
+ <button type="button" class="secondary" id="runProductionStorageSelfTestButton" onclick="runProductionStorageSelfTest()">本体DBの保存機能をテスト</button>
+ <div id="productionStorageSelfTestResult" class="small" aria-live="polite">まだテストしていません。</div>
+</div>
 <div class="status" id="storageDiagnosticsPanel">
  <button type="button" class="secondary" onclick="downloadStorageDiagnostics()">保存データを読み取り診断</button>
  <label class="small" for="storageDiagnosticBackup" style="display:block;margin-top:8px">バックアップ件数と照合（端末内で読み取ります）</label>
@@ -654,6 +660,64 @@ async function runIsolatedStorageSelfTest(){
   output.textContent=passed
    ?"テスト成功：専用領域への書き込み・読み戻しが一致しました。テスト用データベース："+(removed?"削除済み":"削除待ち（ブラウザが使用中のため後で削除される場合があります）")+"。アプリ本体のIndexedDB・旧保存領域・登録データは変更していません。"
    :"テスト失敗："+(errorMessage||"原因を特定できませんでした")+"。専用テスト領域："+(removed?"削除済み":"削除待ち")+"。アプリ本体の保存データは変更していません。";
+ }
+}
+async function runProductionStorageSelfTest(){
+ const output=document.getElementById("productionStorageSelfTestResult");
+ const button=document.getElementById("runProductionStorageSelfTestButton");
+ if(!output)return;
+ if(!appStorageReady||!appStorageDb){
+  output.textContent="アプリ本体のIndexedDBが準備できていないため、テストを中止しました。既存データは変更していません。";
+  return;
+ }
+ if(appStorageInitializationFailed||appStorageWriteFailed||appStoragePendingWrites>0){
+  output.textContent="保存処理が未完了またはエラー状態のため、安全のためテストを中止しました。既存データは変更していません。";
+  return;
+ }
+ if(button)button.disabled=true;
+ output.textContent="アプリ本体DBで一時書き込み・読み戻し・削除を確認しています…";
+ const key="__jraStorageSelfTest__"+Date.now()+"_"+Math.random().toString(36).slice(2);
+ const token="jra-production-db-self-test-"+Date.now()+"-"+Math.random().toString(36).slice(2);
+ let verified=false;
+ try{
+  const operation=appStorageWriteQueue.then(()=>new Promise((resolve,reject)=>{
+   if(!appStorageReady||!appStorageDb||appStorageInitializationFailed||appStorageWriteFailed||appStoragePendingWrites>0){
+    reject(new Error("保存状態が変化したためテストを中止しました"));
+    return;
+   }
+   let tx;
+   try{
+    tx=appStorageDb.transaction("appData","readwrite");
+    const store=tx.objectStore("appData");
+    const existing=store.get(key);
+    existing.onsuccess=()=>{
+     if(existing.result){tx.abort();return;}
+     store.put({key,value:{token}});
+     const readBack=store.get(key);
+     readBack.onsuccess=()=>{
+      if(!readBack.result||readBack.result.key!==key||readBack.result.value?.token!==token){tx.abort();return;}
+      store.delete(key);
+      const confirmDelete=store.get(key);
+      confirmDelete.onsuccess=()=>{if(confirmDelete.result===undefined)verified=true;else tx.abort();};
+      confirmDelete.onerror=()=>{try{tx.abort();}catch(e){}};
+     };
+     readBack.onerror=()=>{try{tx.abort();}catch(e){}};
+    };
+    existing.onerror=()=>{try{tx.abort();}catch(e){}};
+   }catch(error){reject(error);return;}
+   tx.oncomplete=()=>verified?resolve():reject(new Error("一時データの削除を確認できませんでした"));
+   tx.onerror=()=>reject(tx.error||new Error("本体DBへの一時書き込みに失敗しました"));
+   tx.onabort=()=>reject(tx.error||new Error("本体DBのテストトランザクションが中断されました"));
+  }));
+  appStorageWriteQueue=operation.catch(()=>{});
+  await operation;
+  output.textContent="テスト成功：アプリ本体DBのappData領域で一時書き込み・読み戻し・同一トランザクション内の削除を確認しました。既存の登録データ・キャッシュ・旧保存領域は変更していません。";
+ }catch(error){
+  appStorageWriteFailed=true;
+  updateAppStorageSaveStatus("error");
+  output.textContent="テスト失敗："+String(error?.message||error)+"。保存エラーとして扱いました。既存の登録データを変更する操作はせず、画面を再読み込みするまで登録・編集を控えてください。";
+ }finally{
+  if(button)button.disabled=false;
  }
 }
 async function initializeStorage(){
