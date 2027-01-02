@@ -8,7 +8,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "writeAppStorageWithEmptyIntent", "isEmptyAppStorageValue", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite", "storageDiagnosticValueInfo", "collectStorageDiagnostics", "isAppStorageSafeForBackup", "getStorageQuotaPercent", "getStorageQuotaWarning", "runIsolatedStorageSelfTest", "runProductionStorageSelfTest", "runNormalSaveRoundTripTest", "racePastRowsForRecord", "normalizeRaceDate", "sameRaceRecordIdentity"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "writeAppStorageWithEmptyIntent", "isEmptyAppStorageValue", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite", "storageDiagnosticValueInfo", "collectStorageDiagnostics", "isAppStorageSafeForBackup", "getStorageQuotaPercent", "getStorageQuotaWarning", "runIsolatedStorageSelfTest", "runProductionStorageSelfTest", "runNormalSaveRoundTripTest", "racePastRowsForRecord", "normalizeRaceDate", "sameRaceRecordIdentity", "summarizeDistanceChange", "normalizeJockeyComparisonName", "summarizeJockeySurface", "classifyJockeyChange"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -1500,4 +1500,68 @@ test("horse profile provides safe name editing and persists linked records atomi
   assert.match(source, /horses\.filter\(h=>h\.name===oldName\)\.length!==1/);
   assert.match(source, /horses\.some\(h=>h\.name===nextName\)/);
   assert.match(source, /record\.horseName===oldName\?\{\.\.\.record,horseName:nextName\}/);
+});
+
+
+test("distance comparison classifies extension, reduction, same distance, and surface-matched history", () => {
+  const h = vm.createContext({ Array, Number, String });
+  vm.runInContext(declarations.get("summarizeDistanceChange"), h);
+  const rows = [
+    { raceDate: "2026-12-20", distance: 1600, surface: "芝", finishPosition: 5 },
+    { raceDate: "2026-11-20", distance: 2000, surface: "芝", finishPosition: 1 },
+    { raceDate: "2026-10-20", distance: 1800, surface: "芝", finishPosition: 3 },
+    { raceDate: "2026-09-20", distance: 2000, surface: "ダート", finishPosition: 2 }
+  ];
+  const extension = h.summarizeDistanceChange(rows, 2000, "芝");
+  assert.equal(extension.previousDistance, 1600);
+  assert.equal(extension.delta, 400);
+  assert.equal(extension.changeLabel, "延長 +400m");
+  assert.equal(extension.band.starts, 2);
+  assert.equal(extension.band.wins, 1);
+  assert.equal(extension.band.top3, 2);
+  assert.equal(extension.exact.starts, 1);
+
+  const reduction = h.summarizeDistanceChange(rows, 1200, "芝");
+  assert.equal(reduction.delta, -400);
+  assert.equal(reduction.changeLabel, "短縮 -400m");
+
+  const same = h.summarizeDistanceChange(rows, 1600, "芝");
+  assert.equal(same.delta, 0);
+  assert.equal(same.changeLabel, "同距離");
+
+  const missing = h.summarizeDistanceChange([], 1600, "芝");
+  assert.equal(missing.previous, null);
+  assert.equal(missing.changeLabel, "前走データなし");
+  assert.equal(missing.band.starts, 0);
+});
+
+
+test("jockey comparison detects change, continuation, missing names, and surface-specific records", () => {
+  const h = vm.createContext({ Array, Number, String });
+  for (const name of ["normalizeJockeyComparisonName", "summarizeJockeySurface", "classifyJockeyChange"]) {
+    vm.runInContext(declarations.get(name), h);
+  }
+  assert.equal(h.normalizeJockeyComparisonName(" ▲ Ｃ．ルメール "), "Ｃ．ルメール");
+  assert.deepEqual(JSON.parse(JSON.stringify(h.classifyJockeyChange("川田将雅", "横山武史"))), { status: "乗り替わり", changed: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.classifyJockeyChange(" ▲川田 将雅", "川田将雅"))), { status: "継続騎乗", changed: false });
+  assert.equal(h.classifyJockeyChange("川田将雅", "").status, "今回騎手未取得");
+  assert.equal(h.classifyJockeyChange("", "横山武史").status, "前走騎手未取得");
+
+  const rows = [
+    { jockey: "川田将雅", surface: "芝", finishPosition: 1 },
+    { jockey: "川田将雅", surface: "芝", finishPosition: 4 },
+    { jockey: "川田将雅", surface: "ダート", finishPosition: 2 },
+    { jockey: "横山武史", surface: "芝", finishPosition: 3 },
+    { jockey: "", surface: "芝", finishPosition: 1 }
+  ];
+  const turf = h.summarizeJockeySurface(rows, "川田 将雅", "芝");
+  assert.equal(turf.starts, 2);
+  assert.equal(turf.wins, 1);
+  assert.equal(turf.top3, 1);
+  const dirt = h.summarizeJockeySurface(rows, "川田将雅", "ダート");
+  assert.equal(dirt.starts, 1);
+  assert.equal(dirt.wins, 0);
+  assert.equal(dirt.top3, 1);
+  const missing = h.summarizeJockeySurface(rows, "", "芝");
+  assert.equal(missing.starts, 0);
 });

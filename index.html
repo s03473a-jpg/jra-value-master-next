@@ -264,6 +264,7 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 
 
 <div id="results">馬を登録してください。</div>
+<div id="distanceChangeComparison" class="status"><b>【距離変更・適性比較】</b><div class="small">出走馬と今回距離を登録すると、前走からの距離変更と過去の距離実績を比較します。</div></div>
 <button type="button" class="secondary" onclick="clearHorses()">登録した出馬表をクリア</button>
 <div id="treasureScout" class="status"><b>【お宝馬スカウター】</b><div>出走馬を登録すると、保存済み過去走から今回条件の注目候補を確認できます。</div></div>
 <details class="card" id="pedigreeAnalysisSection">
@@ -1824,9 +1825,9 @@ function getCanonicalPastFieldSize(p){
 }
 // JRA公式貼り付けデータから、ランキングに使える過去走だけを抽出する。
 // 日付の形式はYYYY-MM-DD。正規表現を変更するときは、実際の日付文字列で確認する。
-function getCanonicalHorsePastRows(name){
+function getCanonicalHorsePastRows(name,sourceRows=pastPerformances){
   const groups=new Map();
-  pastPerformances.filter(p=>p.horseName===name&&isJraOfficialSourceName(p.source?.name)).forEach(p=>{
+  sourceRows.filter(p=>p.horseName===name&&isJraOfficialSourceName(p.source?.name)).forEach(p=>{
    const key=JSON.stringify([p.raceDate,p.course,p.surface,p.distance]);
    if(!groups.has(key))groups.set(key,[]);
    groups.get(key).push(p);
@@ -2220,13 +2221,76 @@ function calculate(){
  document.getElementById("predictionStatus").textContent="参考勝率を計算しました。オッズ未取得の馬は期待値を表示しません。";
  showHorses();
 }
+function summarizeDistanceChange(rows,currentDistance,currentSurface){
+ const valid=Array.isArray(rows)?rows.filter(p=>Number.isFinite(Number(p.distance))&&Number(p.distance)>0):[];
+ const ordered=valid.slice().sort((a,b)=>String(b.raceDate||"").localeCompare(String(a.raceDate||"")));
+ const previous=ordered[0]||null;
+ const current=Number(currentDistance)||0;
+ const previousDistance=previous?Number(previous.distance):0;
+ const delta=previous&&current?current-previousDistance:null;
+ const bandRows=current?ordered.filter(p=>(!currentSurface||p.surface===currentSurface)&&Math.abs(Number(p.distance)-current)<=200):[];
+ const exactRows=current?ordered.filter(p=>(!currentSurface||p.surface===currentSurface)&&Number(p.distance)===current):[];
+ const summarize=list=>({starts:list.length,wins:list.filter(p=>Number(p.finishPosition)===1).length,top3:list.filter(p=>Number.isFinite(Number(p.finishPosition))&&Number(p.finishPosition)>=1&&Number(p.finishPosition)<=3).length});
+ let changeLabel="今回距離未設定";
+ if(previous&&current)changeLabel=delta===0?"同距離":delta>0?"延長 +"+delta+"m":"短縮 "+delta+"m";
+ else if(!previous)changeLabel="前走データなし";
+ else changeLabel="前走距離不明";
+ return {previous,previousDistance:previous&&previousDistance>0?previousDistance:null,currentDistance:current||null,delta,changeLabel,band:summarize(bandRows),exact:summarize(exactRows)};
+}
+function normalizeJockeyComparisonName(value){
+ return String(value||"").trim().replace(/^[▲△☆★]+/,"").replace(/[\s　]+/g,"");
+}
+function summarizeJockeySurface(rows,jockey,surface){
+ const target=normalizeJockeyComparisonName(jockey);
+ if(!target||!surface)return {jockey:jockey||"",starts:0,wins:0,top3:0};
+ const valid=Array.isArray(rows)?rows.filter(p=>p.surface===surface&&normalizeJockeyComparisonName(p.jockey)===target&&Number.isInteger(Number(p.finishPosition))&&Number(p.finishPosition)>0):[];
+ return {jockey:jockey||"",starts:valid.length,wins:valid.filter(p=>Number(p.finishPosition)===1).length,top3:valid.filter(p=>Number(p.finishPosition)<=3).length};
+}
+function classifyJockeyChange(previousJockey,currentJockey){
+ const previous=normalizeJockeyComparisonName(previousJockey),current=normalizeJockeyComparisonName(currentJockey);
+ if(!current)return {status:"今回騎手未取得",changed:null};
+ if(!previous)return {status:"前走騎手未取得",changed:null};
+ if(previous===current)return {status:"継続騎乗",changed:false};
+ return {status:"乗り替わり",changed:true};
+}
+function renderDistanceChangeComparison(){
+ const host=document.getElementById("distanceChangeComparison");if(!host)return;
+ if(!horses.length){host.innerHTML="<b>【距離変更・適性比較】</b><div class='small'>出走馬を登録すると、前走からの距離変更と過去の距離実績を比較します。</div>";return;}
+ const distance=getSelectedDistance(),surface=document.getElementById("surface")?.value||"";
+ if(!distance){host.innerHTML="<b>【距離変更・適性比較】</b><div class='small'>今回距離が未設定です。出馬表の距離を設定してください。</div>";return;}
+ const pastRowsByHorse=new Map();
+ pastPerformances.forEach(p=>{const name=String(p.horseName||"").trim();if(!name)return;if(!pastRowsByHorse.has(name))pastRowsByHorse.set(name,[]);pastRowsByHorse.get(name).push(p);});
+ const canonicalByHorse=new Map();
+ pastRowsByHorse.forEach((records,name)=>canonicalByHorse.set(name,getCanonicalHorsePastRows(name,records).rows));
+ const allCanonicalPastRows=[...canonicalByHorse.values()].flat();
+ const rows=horses.map(h=>{
+  const data=canonicalByHorse.get(h.name)||[],previous=data[0]||null;
+  const jockeyChange=classifyJockeyChange(previous?.jockey,h.jockey);
+  return {name:h.name,currentJockey:h.jockey||"",summary:summarizeDistanceChange(data,distance,surface),previousJockey:previous?.jockey||"",jockeyChange,currentJockeyStats:summarizeJockeySurface(allCanonicalPastRows,h.jockey,surface),previousJockeyStats:summarizeJockeySurface(allCanonicalPastRows,previous?.jockey,surface)};
+ });
+ const countLabel=s=>s.starts+"走・1着"+s.wins+"回・3着以内"+s.top3+"回";
+ const jockeyStatsLabel=v=>v.starts?v.starts+"走・"+v.wins+"勝・3着以内"+v.top3+"回":"実績データなし";
+ const table=rows.map(x=>{
+  const s=x.summary,p=s.previous;
+  const change=s.delta===null?s.changeLabel:s.delta===0?"同距離":s.delta>0?"延長 +"+s.delta+"m":"短縮 "+Math.abs(s.delta)+"m";
+  const band=s.band.starts?countLabel(s.band):"該当データなし";
+  const exact=s.exact.starts?countLabel(s.exact):"該当なし";
+  const previous=p?escapeHTML(p.raceDate||"日付不明")+"／"+escapeHTML(p.course||"競馬場不明")+"・"+escapeHTML(p.surface||"馬場不明")+" "+escapeHTML(p.distance)+"m／"+escapeHTML(p.finishPosition??"未記録")+"着／上がり "+escapeHTML(p.last3F??"未記録")+"秒":"過去走なし";
+  const confidence=s.band.starts>=5?"5走以上":s.band.starts>=2?"少数":s.band.starts===1?"1走":"不足";
+  const jockeyCell=escapeHTML(x.previousJockey||"未取得")+" → "+escapeHTML(x.currentJockey||"未取得")+"<div class='small'><b>"+escapeHTML(x.jockeyChange.status)+"</b></div>";
+  const detail="<details><summary>詳細を開く</summary><div class='small' style='text-align:left;padding:6px 0'>前走："+previous+"<br>今回："+s.currentDistance+"m／"+escapeHTML(change)+"<br>今回と同馬場の距離帯（±200m）："+band+"（"+confidence+"）<br>同距離："+exact+"<br>今回騎手："+escapeHTML(x.currentJockey||"未取得")+"／"+jockeyStatsLabel(x.currentJockeyStats)+"<br>前走騎手："+escapeHTML(x.previousJockey||"未取得")+"／"+jockeyStatsLabel(x.previousJockeyStats)+"</div></details>";
+  return "<tr><td style='text-align:left;white-space:nowrap'>"+horseProfileLink(x.name)+"</td><td><b>"+escapeHTML(change)+"</b><div class='small'>"+escapeHTML(band)+"（"+confidence+"）</div></td><td>"+jockeyCell+"</td><td>"+escapeHTML(x.currentJockey||"未取得")+"<div class='small'>"+jockeyStatsLabel(x.currentJockeyStats)+"</div></td><td>"+detail+"</td></tr>";
+ }).join("");
+ host.innerHTML="<b>【距離変更・騎手変更・適性比較】</b><div class='small'>今回："+escapeHTML(surface||"馬場未設定")+"・"+distance+"m｜まず全馬の変更点を一覧し、必要な馬だけ詳細を開いて比較できます。</div><div style='overflow-x:auto'><table><tr><th>馬名</th><th>距離変更・距離帯実績</th><th>騎手変更（前走→今回）</th><th>今回騎手の同馬場実績</th><th>詳細</th></tr>"+table+"</table></div><div class='small'>騎手実績は今回の芝・ダートに限定した登録済みJRA公式確定過去走の全馬通算です。過去走は馬ごとに一度だけ正規化して再利用し、重複集計を避けます。乗り替わり自体を自動加点・減点せず、期待値・勝率には未反映です。未記録は推測しません。</div>";
+}
 function showHorses(){
  const box=document.getElementById("results");
- if(!horses.length){box.textContent="JRA公式出馬表を貼り付けてください。";renderPedigreeAnalysis();renderTreasureScout();return;}
+ if(!horses.length){box.textContent="JRA公式出馬表を貼り付けてください。";renderDistanceChangeComparison();renderPedigreeAnalysis();renderTreasureScout();return;}
  const ageCondition=document.getElementById("raceAgeCondition")?.value||"";
  box.innerHTML=(ageCondition?"<div class=\"small\" style=\"margin-bottom:6px\">出馬表の対象年齢条件："+escapeHTML(ageCondition)+"</div>":"")+"<table><tr><th>馬名</th><th>オッズ</th><th>過去走</th><th>参考勝率</th><th>期待値</th><th>操作</th></tr>"+
  horses.map((h,i)=>`<tr class="${currentHorseRank(h)<=3?'top-rank-'+currentHorseRank(h):''}"><td>${horseRankBadge(h)}${h.frameNumber?h.frameNumber+"枠・":""}${h.horseNumber?h.horseNumber+"番 ":""}${horseProfileLink(h.name)}<div class="small">${escapeHTML(h.jockey||"騎手未取得")}${h.carriedWeight!=null?"・"+h.carriedWeight+"kg":""}</div>${h.sire||h.dam||h.damsire?`<div class="small">父：${escapeHTML(h.sire||"未取得")}／母：${escapeHTML(h.dam||"未取得")}／母父：${escapeHTML(h.damsire||"未取得")}</div>`:""}</td><td>${Number.isFinite(Number(h.odds))&&Number(h.odds)>0?Number(h.odds).toFixed(1):"未取得"}</td><td>${h.pastPerformanceCount||0}件${h.pastPerformanceCount?"":"（データなし）"}</td><td>${h.probability===undefined?"未計算":(h.probability*100).toFixed(1)+"%"}</td><td class="${h.ev===undefined||h.ev===null?"":h.ev>=1?"good":"bad"}">${h.ev===undefined||h.ev===null?"算出不可":h.ev.toFixed(2)}</td><td><button class="secondary" onclick="deleteHorse(${i})">削除</button></td></tr>`).join("")+"</table>";
 
+ renderDistanceChangeComparison();
  renderPedigreeAnalysis();
  renderTreasureScout();
 }
@@ -2685,7 +2749,7 @@ function attachCompactDateInput(id,label){
 attachCompactDateInput("pastRaceDate","レース日");
 attachCompactDateInput("pastSourcePublishedAt","資料の掲載・更新日");
 document.getElementById("course").addEventListener("change",()=>{renderTreasureScout();});
-document.getElementById("surface").addEventListener("change",()=>{updateCourseChangeStatus();renderTreasureScout();});
+document.getElementById("surface").addEventListener("change",()=>{updateCourseChangeStatus();renderTreasureScout();renderDistanceChangeComparison();});
 document.getElementById("previousCourseLayout").addEventListener("change",updateCourseChangeStatus);
 document.getElementById("courseLayout").addEventListener("change",updateCourseChangeStatus);
 document.getElementById("distance").addEventListener("change",()=>{
@@ -2693,8 +2757,9 @@ document.getElementById("distance").addEventListener("change",()=>{
  custom.style.display=document.getElementById("distance").value==="other"?"block":"none";
  if(document.getElementById("distance").value!=="other")custom.value="";
  renderTreasureScout();
+ renderDistanceChangeComparison();
 });
-document.getElementById("customDistance").addEventListener("input",()=>{renderTreasureScout();});
+document.getElementById("customDistance").addEventListener("input",()=>{renderTreasureScout();renderDistanceChangeComparison();});
 // IndexedDBの初期化待ちで画面全体の操作をロックしない。
 const storageNotice=document.createElement("div");
 storageNotice.id="storageInitNotice";
