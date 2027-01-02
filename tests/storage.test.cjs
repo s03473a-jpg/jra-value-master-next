@@ -910,17 +910,33 @@ test("failed selected race-record deletion restores every selected race", async 
 });
 
 
-test("completed migration does not resurrect stale localStorage when an IndexedDB key is missing", async () => {
+test("completed migration stops safely when an IndexedDB key is missing but legacy data remains", async () => {
   const h = await makeHarness();
   h.context.appStorageReady = false;
   await putInitial(h.db, "__jraStorageMigrationV2", true);
   h.context.localStorage.setItem("jraHorsesV1", JSON.stringify([{ name: "Stale Legacy Horse" }]));
 
-  // Simulate a missing IndexedDB key after migration (for example, an incomplete/removed record).
+  // A missing key plus legacy data is ambiguous: never silently initialize an empty array.
+  await assert.rejects(
+    h.context.initializeStorage(),
+    error => error.code === "APP_STORAGE_KEY_MISSING_AFTER_MIGRATION"
+  );
+
+  assert.equal(h.context.appStorageCache.has("jraHorsesV1"), false);
+  assert.equal(await read(h.db, "jraHorsesV1"), undefined);
+  assert.equal(h.context.appStorageReady, false);
+});
+
+test("completed migration may initialize a genuinely new empty key when no legacy data exists", async () => {
+  const h = await makeHarness();
+  h.context.appStorageReady = false;
+  await putInitial(h.db, "__jraStorageMigrationV2", true);
+
   await h.context.initializeStorage();
 
   assert.deepEqual(JSON.parse(JSON.stringify(h.context.appStorageCache.get("jraHorsesV1"))), []);
   assert.deepEqual(await read(h.db, "jraHorsesV1"), []);
+  assert.equal(h.context.appStorageReady, true);
 });
 
 
