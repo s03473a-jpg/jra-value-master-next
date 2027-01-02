@@ -797,7 +797,7 @@ test("initial migration rescues legacy data once, but never resurrects it after 
 
   // A real user-initiated empty save records its intent atomically with the empty value.
   assert.equal(await h.context.persistAndWait("jraHorsesV1", []), true);
-  assert.equal((await read(h.db, "__jraIntentionalEmptyV1:jraHorsesV1")).value, true);
+  assert.equal(await read(h.db, "__jraIntentionalEmptyV1:jraHorsesV1"), true);
   h.context.appStorageCache.clear();
   h.context.appStorageReady = false;
   await h.context.initializeStorage();
