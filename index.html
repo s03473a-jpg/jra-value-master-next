@@ -2366,7 +2366,18 @@ function validateBackup(data){
  if(d.predictions.some(p=>p.horses.some(h=>!h||typeof h!=="object"||typeof h.name!=="string"||!h.name.trim())))return "予測内の馬データに不正な項目があります。";
  if(d.pastPerformances!==undefined&&(!Array.isArray(d.pastPerformances)||d.pastPerformances.some(x=>!x||typeof x!=="object"||typeof x.id!=="string"||!x.id.trim()||typeof x.horseName!=="string"||!x.horseName.trim()||!x.source||typeof x.source!=="object"||typeof x.source.name!=="string"||!x.source.name.trim())))return "過去走データに不正な項目があります。";
  if(d.raceRecords!==undefined&&(!Array.isArray(d.raceRecords)||d.raceRecords.some(x=>!x||typeof x!=="object"||typeof x.raceKey!=="string"||!x.raceKey.trim()||(x.lapTimes!=null&&!Array.isArray(x.lapTimes)))))return "レース共通情報に不正な項目があります。";
-  if(d.history.some(x=>!x||typeof x!=="object"))return "過去の結果データに不正な項目があります。";
+ if(d.history.some(x=>!x||typeof x!=="object"))return "過去の結果データに不正な項目があります。";
+ const hasDuplicates=values=>values.length!==new Set(values).size;
+ if(hasDuplicates(d.predictions.map(x=>x.id)))return "バックアップ内の予測IDが重複しています。安全のため復元を中止してください。";
+ if(hasDuplicates((d.pastPerformances||[]).map(x=>x.id)))return "バックアップ内の過去走IDが重複しています。安全のため復元を中止してください。";
+ if(hasDuplicates((d.raceRecords||[]).map(x=>x.raceKey)))return "バックアップ内のレース識別キーが重複しています。安全のため復元を中止してください。";
+ if(data.counts!==undefined){
+  const c=data.counts;
+  if(!c||typeof c!=="object"||Array.isArray(c))return "バックアップの件数情報が正しくありません。";
+  const actual={horses:(d.horses||[]).length,predictions:d.predictions.length,history:d.history.length,pastPerformances:(d.pastPerformances||[]).length,raceRecords:(d.raceRecords||[]).length,commonMemos:Object.keys(d.commonMemos).length};
+  const expectedTotal=Object.values(actual).reduce((sum,count)=>sum+count,0);
+  if(Object.keys(actual).some(key=>!Number.isSafeInteger(c[key])||c[key]<0||c[key]!==actual[key])||!Number.isSafeInteger(c.total)||c.total!==expectedTotal)return "バックアップの件数情報と実データが一致しません。ファイルを確認してください。";
+ }
  return "";
 }
 document.getElementById("backupFile").addEventListener("change",async e=>{
