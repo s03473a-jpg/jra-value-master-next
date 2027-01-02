@@ -1277,7 +1277,7 @@ test("backup export includes an inventory while legacy version-1 backups remain 
   assert.equal(h.validateBackup(legacy), "");
   const withInventory = {
     ...legacy,
-    counts: { horses: 2, predictions: 1, history: 3, pastPerformances: 4, raceRecords: 5, commonMemos: 6, total: 21 }
+    counts: { horses: 0, predictions: 0, history: 0, pastPerformances: 0, raceRecords: 0, commonMemos: 0, total: 0 }
   };
   assert.equal(h.validateBackup(withInventory), "");
   assert.ok(html.includes("const counts={horses:horses.length,predictions:predictions.length,history:history.length,pastPerformances:pastPerformances.length,raceRecords:raceRecords.length,commonMemos:Object.keys(commonMemos||{}).length}"));
@@ -1432,7 +1432,7 @@ test("result saving and entry-card registration stop on ambiguous existing ident
 
 test("backup validation rejects duplicate identifiers and inconsistent inventory without breaking legacy backups", () => {
   const helper = scripts.map(script => {
-    const match = script.match(/function validateBackup\\(data\\)\\{[\\s\\S]*?\\n\\}/);
+    const match = script.match(/function validateBackup\(data\)\{[\s\S]*?\n\}/);
     return match ? match[0] : "";
   }).find(Boolean);
   assert.ok(helper, "production backup validator should exist");
