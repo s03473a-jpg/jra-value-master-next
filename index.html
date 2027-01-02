@@ -2242,6 +2242,7 @@ function normalizeJockeyComparisonName(value){
 }
 function summarizeJockeySurface(rows,jockey,surface){
  const target=normalizeJockeyComparisonName(jockey);
+ if(!target||!surface)return {jockey:jockey||"",starts:0,wins:0,top3:0};
  const valid=Array.isArray(rows)?rows.filter(p=>p.surface===surface&&normalizeJockeyComparisonName(p.jockey)===target&&Number.isInteger(Number(p.finishPosition))&&Number(p.finishPosition)>0):[];
  return {jockey:jockey||"",starts:valid.length,wins:valid.filter(p=>Number(p.finishPosition)===1).length,top3:valid.filter(p=>Number(p.finishPosition)<=3).length};
 }
