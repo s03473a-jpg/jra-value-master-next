@@ -1190,6 +1190,7 @@ test("JRA vertical entry parser accepts frame and horse number on separate lines
 test("save status distinguishes queued writes, durable completion, and failures", () => {
   const h = vm.createContext({
     document: { getElementById() { return h.statusElement; } },
+    updateStorageProtectionStatus() {},
     statusElement: { textContent: "" }
   });
   vm.runInContext("let appStoragePendingWrites = 0, appStorageWriteFailed = false;", h);
