@@ -2794,6 +2794,7 @@ const storageInitializationPromise=initializeStorage().then(async()=>{
  updateAppStorageSaveStatus("ready");
  await updateStorageProtectionStatus();
  storageNotice.textContent="端末内データ：読み込み完了（IndexedDB）";
+ storageNotice.style.display="none";
  const pastStorageState=document.getElementById("pastStorageStatus");if(pastStorageState)pastStorageState.innerHTML="<b>保存状態：</b>端末内データの読み込み完了<br><span class=\"small\">保存先：このブラウザのIndexedDB。過去走 "+pastPerformances.length+"件／レース共通情報 "+raceRecords.length+"件。別のブラウザ・端末とは共有されません。</span>";
  document.body.style.pointerEvents="auto";
  
