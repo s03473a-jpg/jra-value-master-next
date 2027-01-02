@@ -1217,6 +1217,8 @@ test("save status distinguishes queued writes, durable completion, and failures"
   assert.equal(h.statusElement.textContent, "保存状態：保存エラー。操作を止め、JSONバックアップを確認してください。");
   h.finishAppStorageWrite(true);
   assert.equal(h.statusElement.textContent, "保存状態：保存エラー。操作を止め、JSONバックアップを確認してください。");
+  h.finishAppStorageWrite(true);
+  assert.equal(h.statusElement.textContent, "保存状態：保存エラー。操作を止め、JSONバックアップを確認してください。");
   assert.equal(vm.runInContext("appStoragePendingWrites", h), 0);
   assert.equal(vm.runInContext("appStorageWriteFailed", h), true);
 });
