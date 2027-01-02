@@ -8,7 +8,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "writeAppStorageWithEmptyIntent", "isEmptyAppStorageValue", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite", "storageDiagnosticValueInfo", "collectStorageDiagnostics", "isAppStorageSafeForBackup", "getStorageQuotaPercent", "getStorageQuotaWarning", "runIsolatedStorageSelfTest", "runProductionStorageSelfTest", "runNormalSaveRoundTripTest"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "writeAppStorageWithEmptyIntent", "isEmptyAppStorageValue", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite", "storageDiagnosticValueInfo", "collectStorageDiagnostics", "isAppStorageSafeForBackup", "getStorageQuotaPercent", "getStorageQuotaWarning", "runIsolatedStorageSelfTest", "runProductionStorageSelfTest", "runNormalSaveRoundTripTest", "racePastRowsForRecord", "normalizeRaceDate", "sameRaceRecordIdentity"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -342,6 +342,32 @@ test("JRA result parser has no fixed 190-horse row limit", () => {
   const horseIndex = header.indexOf("馬名");
   assert.equal(rows[1].split("\t")[horseIndex], "テストホース001");
   assert.equal(rows[200].split("\t")[horseIndex], "テストホース200");
+});
+
+test("race details join saved past performances by normalized official race identity", () => {
+  const context = vm.createContext({
+    pastPerformances: [
+      { raceDate: "2027-01-02", course: "中山", distance: 2000, surface: "芝", raceNumber: 3, horseName: "馬A", cornerOrder: "3-3-2-1" },
+      { raceDate: "2027/01/02", course: "中山", distance: 2000, surface: "芝", raceNumber: 4, horseName: "馬B" },
+      { raceDate: "2027-01-02", course: "東京", distance: 2000, surface: "芝", raceNumber: 3, horseName: "馬C" }
+    ],
+    Date, String, Number
+  });
+  vm.runInContext(declarations.get("normalizeRaceDate"), context);
+  vm.runInContext(declarations.get("racePastRowsForRecord"), context);
+  const rows = context.racePastRowsForRecord({
+    raceDate: "2027/01/02", course: "中山", distance: 2000, surface: "芝", raceNumber: 3
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(rows.map(row => row.horseName))), ["馬A"]);
+});
+
+test("race details preserve entry snapshots and expose official lap and position fields", () => {
+  assert.match(html, /entryHorses:next\.map\(h=>\(\{\.\.\.h\}\)\)/);
+  assert.match(html, /entryCardRawText:document\.getElementById\("entryCardText"\)\?\.value/);
+  assert.match(html, /レース情報・出馬表の詳細を開く/);
+  assert.match(html, /全体ラップ/);
+  assert.match(html, /コーナー通過順位/);
+  assert.match(html, /この出馬表を現在の出走馬一覧へ呼び出す/);
 });
 
 test("all inline JavaScript blocks in the app parse successfully", () => {
@@ -1424,7 +1450,7 @@ test("result saving and entry-card registration stop on ambiguous existing ident
   assert.match(resultSource, /誤更新防止のため結果保存を中止しました/);
 
   const entrySource = declarations.get("registerEntryCardUnlocked");
-  assert.match(entrySource, /matchingRaceRecords=raceRecords\.filter\(r=>r\.raceKey===raceKey\)/);
+  assert.match(entrySource, /matchingRaceRecords=raceRecords\.filter\(r=>sameRaceRecordIdentity\(r,/);
   assert.match(entrySource, /matchingRaceRecords\.length>1/);
   assert.match(entrySource, /誤更新防止のため出馬表登録を中止しました/);
 });
