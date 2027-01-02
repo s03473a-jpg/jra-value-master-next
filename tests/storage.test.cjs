@@ -1277,7 +1277,7 @@ test("backup export includes an inventory while legacy version-1 backups remain 
   assert.equal(h.validateBackup(legacy), "");
   const withInventory = {
     ...legacy,
-    counts: { horses: 2, predictions: 1, history: 3, pastPerformances: 4, raceRecords: 5, commonMemos: 6, total: 21 }
+    counts: { horses: 0, predictions: 0, history: 0, pastPerformances: 0, raceRecords: 0, commonMemos: 0, total: 0 }
   };
   assert.equal(h.validateBackup(withInventory), "");
   assert.ok(html.includes("const counts={horses:horses.length,predictions:predictions.length,history:history.length,pastPerformances:pastPerformances.length,raceRecords:raceRecords.length,commonMemos:Object.keys(commonMemos||{}).length}"));
@@ -1427,4 +1427,35 @@ test("result saving and entry-card registration stop on ambiguous existing ident
   assert.match(entrySource, /matchingRaceRecords=raceRecords\.filter\(r=>r\.raceKey===raceKey\)/);
   assert.match(entrySource, /matchingRaceRecords\.length>1/);
   assert.match(entrySource, /誤更新防止のため出馬表登録を中止しました/);
+});
+
+
+test("backup validation rejects duplicate identifiers and inconsistent inventory without breaking legacy backups", () => {
+  const helper = scripts.map(script => {
+    const match = script.match(/function validateBackup\(data\)\{[\s\S]*?\n\}/);
+    return match ? match[0] : "";
+  }).find(Boolean);
+  assert.ok(helper, "production backup validator should exist");
+  const h = vm.createContext({ Array, Object, String, Set, Number });
+  vm.runInContext(helper, h);
+  const valid = {
+    app: "JRA VALUE MASTER",
+    version: 1,
+    data: {
+      horses: [],
+      predictions: [{ id: "p1", horses: [] }],
+      history: [],
+      pastPerformances: [{ id: "pp1", horseName: "Horse", source: { name: "JRA公式貼付" } }],
+      raceRecords: [{ raceKey: "2027/01/01|東京|1|1600|芝" }],
+      commonMemos: {}
+    },
+    counts: { horses: 0, predictions: 1, history: 0, pastPerformances: 1, raceRecords: 1, commonMemos: 0, total: 3 }
+  };
+  assert.equal(h.validateBackup(valid), "");
+  assert.match(h.validateBackup({ ...valid, counts: { ...valid.counts, total: 99 } }), /件数情報/);
+  assert.match(h.validateBackup({ ...valid, data: { ...valid.data, predictions: [...valid.data.predictions, { id: "p1", horses: [] }] } }), /予測IDが重複/);
+  assert.match(h.validateBackup({ ...valid, data: { ...valid.data, pastPerformances: [...valid.data.pastPerformances, { ...valid.data.pastPerformances[0] }] } }), /過去走IDが重複/);
+  assert.match(h.validateBackup({ ...valid, data: { ...valid.data, raceRecords: [...valid.data.raceRecords, { ...valid.data.raceRecords[0] }] } }), /レース識別キーが重複/);
+  const legacy = { app: "JRA VALUE MASTER", version: 1, data: { predictions: [], history: [], commonMemos: {} } };
+  assert.equal(h.validateBackup(legacy), "");
 });
