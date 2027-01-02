@@ -8,7 +8,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "writeAppStorageWithEmptyIntent", "isEmptyAppStorageValue", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "writeAppStorageWithEmptyIntent", "isEmptyAppStorageValue", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite", "storageDiagnosticValueInfo", "collectStorageDiagnostics"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -1188,4 +1188,35 @@ test("backup export includes an inventory while legacy version-1 backups remain 
   assert.equal(h.validateBackup(withInventory), "");
   assert.ok(html.includes("const counts={horses:horses.length,predictions:predictions.length,history:history.length,pastPerformances:pastPerformances.length,raceRecords:raceRecords.length,commonMemos:Object.keys(commonMemos||{}).length}"));
   assert.ok(html.includes("exportedAt:new Date().toISOString(),counts,data"));
+});
+
+
+test("storage diagnostics inspect existing stores read-only and never create a database", async () => {
+  const h = await makeHarness();
+  await putInitial(h.db, "jraHorsesV1", [{ name: "private horse name" }]);
+  await putInitial(h.db, "__jraStorageMigrationV2", true);
+  h.context.localStorage.setItem("jraHistory", JSON.stringify([{ result: "legacy" }]));
+  const modes = [];
+  const original = h.db.transaction.bind(h.db);
+  h.db.transaction = (...args) => { modes.push(args[1] || "readonly"); return original(...args); };
+  const report = await h.context.collectStorageDiagnostics();
+  assert.equal(report.access, "read-only");
+  assert.equal(report.database.opened, true);
+  assert.equal(report.migration.indexedDb.present, true);
+  assert.equal(report.items.horses.indexedDb.count, 1);
+  assert.equal(report.items.history.legacyLocalStorage.count, 1);
+  assert.ok(modes.length > 0);
+  assert.ok(modes.every(mode => mode === "readonly"));
+  assert.equal(JSON.stringify(report).includes("private horse name"), false);
+});
+
+test("storage diagnostics do not open or create a database when no existing connection is available", async () => {
+  const h = await makeHarness();
+  h.context.appStorageDb = null;
+  h.context.localStorage.setItem("jraHorsesV1", JSON.stringify([{ name: "private horse name" }]));
+  const report = await h.context.collectStorageDiagnostics();
+  assert.equal(report.database.opened, false);
+  assert.equal(report.items.horses.indexedDb.type, "not-inspected");
+  assert.equal(report.items.horses.legacyLocalStorage.count, 1);
+  assert.equal(JSON.stringify(report).includes("private horse name"), false);
 });
