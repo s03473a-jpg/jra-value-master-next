@@ -707,9 +707,10 @@ test("failed race-record deletion restores the original race list", async () => 
   assert.deepEqual(h.context.raceRecords.map(x => x.raceKey), ["race-1", "race-2"]);
 });
 
-test("overlapping prediction and result saves are serialized across mutation and rollback", async () => {
+test("overlapping prediction and result saves stop after the first transaction fails", async () => {
   const h = await makeHarness();
   const existing = { id: "existing", winner: null, resultAt: null, horses: [{ name: "Horse A" }] };
+  await putInitial(h.db, "jraPredictionsV1", [existing]);
   h.context.predictions = [existing];
   h.context.lastCalculated = true;
   h.context.horses = [{ name: "Horse B", probability: 0.4, ev: 1.1 }];
@@ -727,8 +728,9 @@ test("overlapping prediction and result saves are serialized across mutation and
   const second = h.context.saveResult();
   await Promise.all([first, second]);
   assert.equal(h.context.predictions.length, 1, "failed new prediction must be rolled back");
-  assert.equal(h.context.predictions[0].winner, "Horse A", "queued result save must remain applied");
-  assert.equal(JSON.stringify(await read(h.db, "jraPredictionsV1")), JSON.stringify(h.context.predictions));
+  assert.equal(h.context.predictions[0].winner, null, "queued result save must be rolled back after the earlier write failure");
+  assert.equal(JSON.stringify(await read(h.db, "jraPredictionsV1")), JSON.stringify([existing]));
+  assert.equal(h.context.appStorageWriteFailed, true);
 });
 
 
@@ -1221,6 +1223,41 @@ test("save status distinguishes queued writes, durable completion, and failures"
   assert.equal(h.statusElement.textContent, "保存状態：保存エラー。操作を止め、JSONバックアップを確認してください。");
   assert.equal(vm.runInContext("appStoragePendingWrites", h), 0);
   assert.equal(vm.runInContext("appStorageWriteFailed", h), true);
+});
+
+test("normal writes fail closed before initialization and after any write failure", async () => {
+  const h = await makeHarness();
+  await putInitial(h.db, "jraHorsesV1", [{ name: "Existing horse" }]);
+  h.context.localStorage.setItem("jraHorsesV1", JSON.stringify([{ name: "Legacy horse" }]));
+  h.context.appStorageReady = false;
+
+  assert.equal(await h.context.persistAndWait("jraHorsesV1", [{ name: "Must not write" }]), false);
+  assert.equal(await h.context.persistBatch([["jraHorsesV1", [{ name: "Must not batch-write" }]]]), false);
+  assert.equal(h.context.localStorage.getItem("jraHorsesV1"), JSON.stringify([{ name: "Legacy horse" }]));
+  assert.deepEqual(await read(h.db, "jraHorsesV1"), [{ name: "Existing horse" }]);
+
+  h.context.appStorageReady = true;
+  h.context.appStorageWriteFailed = true;
+  assert.equal(await h.context.persistAndWait("jraHorsesV1", [{ name: "Must not write after failure" }]), false);
+  assert.equal(await h.context.persistBatch([["jraHorsesV1", [{ name: "Must not batch-write after failure" }]]]), false);
+  assert.deepEqual(await read(h.db, "jraHorsesV1"), [{ name: "Existing horse" }]);
+  assert.equal(h.context.localStorage.getItem("jraHorsesV1"), JSON.stringify([{ name: "Legacy horse" }]));
+  assert.equal(h.alerts.length, 4);
+  h.db.close();
+});
+
+test("a queued write is refused if an earlier queued write fails", async () => {
+  const h = await makeHarness();
+  await putInitial(h.db, "jraHorsesV1", [{ name: "Existing horse" }]);
+  forceNextWriteAbort(h.db);
+  const first = h.context.persistAndWait("jraHorsesV1", [{ name: "First attempted write" }]);
+  const second = h.context.persistAndWait("jraHorsesV1", [{ name: "Second attempted write" }]);
+  assert.equal(await first, false);
+  assert.equal(await second, false);
+  assert.equal(h.context.appStorageWriteFailed, true);
+  assert.deepEqual(await read(h.db, "jraHorsesV1"), [{ name: "Existing horse" }]);
+  assert.equal(h.context.appStoragePendingWrites, 0);
+  h.db.close();
 });
 
 test("backup export includes an inventory while legacy version-1 backups remain valid", () => {
