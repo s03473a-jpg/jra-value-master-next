@@ -2492,7 +2492,7 @@ async function deleteHorse(index){return runReadyStorageMutation(()=>deleteHorse
 async function clearHorses(){return runReadyStorageMutation(()=>clearHorsesUnlocked());}
 
 window.addEventListener("beforeunload",event=>{
- if(appStoragePendingWrites>0){event.preventDefault();event.returnValue="";}
+ if(appStoragePendingWrites>0||appStorageWriteFailed){event.preventDefault();event.returnValue="";}
 });
 document.addEventListener("visibilitychange",()=>{
  if(document.visibilityState==="visible")updateStorageProtectionStatus();
