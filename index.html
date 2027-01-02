@@ -1559,12 +1559,12 @@ async function overwritePastPerformanceBulkUnlocked(){
  const selectedKeys=new Set(pastPerformanceBulkRaceRecords.filter(r=>!r.excluded).map(r=>r.raceKey));
  const incoming=pastPerformanceBulkRows.filter(x=>!x.errors.length&&selectedKeys.has([x.record.raceDate,x.record.course,x.record.raceNumber??"",x.record.distance??"",x.record.surface].join("|"))).map(x=>x.record);
  if(!incoming.length&&!pastPerformanceBulkRaceRecords.length){alert("上書きできるデータがありません。");return;}
+ const old=pastPerformances.slice(),oldRaces=raceRecords.slice();
  const keyOf=p=>JSON.stringify([p.horseName,p.raceDate,p.course,p.distance]);
  const existingPastKeys=old.map(keyOf),existingRaceKeys=oldRaces.map(r=>r.raceKey);
  if(existingPastKeys.some((key,index)=>existingPastKeys.indexOf(key)!==index)){alert("既存の過去走に同一馬・同一レース条件の重複があります。誤上書き防止のため処理を中止しました。データを変更していません。");return;}
  if(existingRaceKeys.some((key,index)=>existingRaceKeys.indexOf(key)!==index)){alert("既存のレース共通情報に重複キーがあります。誤上書き防止のため処理を中止しました。データを変更していません。");return;}
  const unique=new Map();incoming.forEach(p=>{if(!unique.has(keyOf(p)))unique.set(keyOf(p),p);});
- const old=pastPerformances.slice(),oldRaces=raceRecords.slice();
  let updated=0,added=0;
  const next=old.slice();
  unique.forEach((record,key)=>{
@@ -1633,7 +1633,7 @@ async function savePastPerformanceEditUnlocked(){
  document.getElementById("pastPerformanceStatus").textContent="過去走データを手動編集して保存しました。入力内容を再チェックしました。JRA公式の貼り付け記録は自動照合の対象外です。";
 }
 async function deletePastPerformanceUnlocked(id){
- const p=pastPerformances.find(x=>x.id===id);if(!p)return;
+ const matches=pastPerformances.filter(x=>x.id===id);if(!matches.length)return;if(matches.length!==1){alert("同じIDの過去走が複数あります。誤削除防止のため操作を中止しました。データを変更していません。");return;}const p=matches[0];
  if(!confirm(p.horseName+" の "+p.raceDate+" の記録を削除しますか？この操作は元に戻せません。"))return;
  const old=pastPerformances.slice();pastPerformances=pastPerformances.filter(x=>x.id!==id);
  if(!await persistAndWait("jraPastPerformancesV1",pastPerformances)){pastPerformances=old;return;}
