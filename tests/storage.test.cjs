@@ -8,7 +8,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "writeAppStorageWithEmptyIntent", "isEmptyAppStorageValue", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite", "storageDiagnosticValueInfo", "collectStorageDiagnostics", "isAppStorageSafeForBackup", "getStorageQuotaPercent", "getStorageQuotaWarning"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "writeAppStorageWithEmptyIntent", "isEmptyAppStorageValue", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite", "storageDiagnosticValueInfo", "collectStorageDiagnostics", "isAppStorageSafeForBackup", "getStorageQuotaPercent", "getStorageQuotaWarning", "runIsolatedStorageSelfTest"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -1276,4 +1276,18 @@ test("storage diagnostics do not open or create a database when no existing conn
   assert.equal(report.items.horses.indexedDb.type, "not-inspected");
   assert.equal(report.items.horses.legacyLocalStorage.count, 1);
   assert.equal(JSON.stringify(report).includes("private horse name"), false);
+});
+
+
+test("isolated storage self-test never accesses production app storage and cleans up its temporary database", () => {
+  const source = declarations.get("runIsolatedStorageSelfTest");
+  assert.ok(source, "isolated storage self-test should exist");
+  assert.match(source, /JRA_VALUE_MASTER_SELF_TEST_/);
+  assert.match(source, /indexedDB\.open\(databaseName,1\)/);
+  assert.match(source, /indexedDB\.deleteDatabase\(databaseName\)/);
+  assert.match(source, /transaction\.objectStore\("probe"\)\.put/);
+  assert.match(source, /transaction\.objectStore\("probe"\)\.get/);
+  assert.doesNotMatch(source, /JRA_VALUE_MASTER_DB|localStorage|appStorageCache|APP_STORAGE_KEYS|persist\(/);
+  assert.match(html, /id="runStorageSelfTestButton" onclick="runIsolatedStorageSelfTest\(\)"/);
+  assert.match(html, /id="storageSelfTestResult"/);
 });
