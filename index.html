@@ -52,6 +52,13 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 <h1>JRA VALUE MASTER</h1>
 <div class="sub">JRA競馬分析・期待値計算ツール</div>
 <div id="storageSaveStatus" class="status">保存状態：起動時のデータ確認前です。</div>
+<div class="status" id="storageDiagnosticsPanel">
+ <button type="button" class="secondary" onclick="downloadStorageDiagnostics()">保存データを読み取り診断</button>
+ <label class="small" for="storageDiagnosticBackup" style="display:block;margin-top:8px">バックアップ件数と照合（端末内で読み取ります）</label>
+ <input id="storageDiagnosticBackup" type="file" accept=".json,application/json">
+ <button type="button" class="secondary" onclick="compareStorageDiagnosticBackup()">バックアップと件数を照合</button>
+ <pre id="storageDiagnosticsResult" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+</div>
 </header>
 
 <section id="pastDataPage" class="data-page-view" aria-hidden="true">
@@ -457,6 +464,80 @@ function normalizeStoredJraOfficialPastRows(value){
   return next;
  });
  return {value:normalized,changed};
+}
+function storageDiagnosticValueInfo(value,found){
+ if(!found)return {present:false,type:"missing",count:null,empty:null};
+ if(Array.isArray(value))return {present:true,type:"array",count:value.length,empty:value.length===0};
+ if(value!==null&&typeof value==="object")return {present:true,type:"object",count:Object.keys(value).length,empty:Object.keys(value).length===0};
+ return {present:true,type:value===null?"null":typeof value,count:null,empty:value==null};
+}
+async function collectStorageDiagnostics(){
+ const keys=[
+  ["horses","jraHorsesV1","array"],["predictions","jraPredictionsV1","array"],
+  ["history","jraHistory","array"],["pastPerformances","jraPastPerformancesV1","array"],
+  ["raceRecords","jraRaceRecordsV1","array"],["commonMemos","jraHorseMemosV1","object"]
+ ];
+ const result={app:"JRA VALUE MASTER",diagnosticVersion:1,createdAt:new Date().toISOString(),
+  access:"read-only",database:{opened:!!appStorageDb,name:appStorageDb?"JRA_VALUE_MASTER_DB":null,
+   storeAvailable:!!(appStorageDb&&appStorageDb.objectStoreNames&&appStorageDb.objectStoreNames.contains("appData"))},
+  migration:{indexedDb:null},items:{}};
+ if(appStorageDb){
+  try{const marker=await readAppStorage(appStorageDb,APP_STORAGE_MIGRATION_KEY);result.migration.indexedDb={present:marker.found,type:marker.found?typeof marker.value:"missing"};}
+  catch(e){result.migration.indexedDb={readError:true};}
+  for(const [label,key,expected] of keys){
+   let idb={present:false,type:"unavailable",count:null,empty:null},legacy={present:false,type:"missing",count:null,empty:null,parseError:false};
+   try{const stored=await readAppStorage(appStorageDb,key);idb=storageDiagnosticValueInfo(stored.value,stored.found);}
+   catch(e){idb={present:false,type:"read-error",count:null,empty:null};}
+   try{
+    const raw=localStorage.getItem(key);
+    if(raw!==null){try{const parsed=JSON.parse(raw);legacy=storageDiagnosticValueInfo(parsed,true);}
+     catch(e){legacy={present:true,type:"invalid-json",count:null,empty:null,parseError:true};}}
+   }catch(e){legacy={present:false,type:"read-error",count:null,empty:null};}
+   let intent={present:false,value:null};
+   try{const marker=await readAppStorage(appStorageDb,"__jraIntentionalEmptyV1:"+key);intent={present:marker.found,value:marker.found&&marker.value===true};}
+   catch(e){intent={present:false,readError:true};}
+   result.items[label]={expectedType:expected,indexedDb:idb,legacyLocalStorage:legacy,intentionalEmptyMarker:intent};
+  }
+ }else{
+  result.note="既存のIndexedDB接続がありません。診断処理では新規データベースを開設・作成しません。";
+  for(const [label,key,expected] of keys){
+   let legacy={present:false,type:"missing",count:null,empty:null,parseError:false};
+   try{const raw=localStorage.getItem(key);if(raw!==null){try{legacy=storageDiagnosticValueInfo(JSON.parse(raw),true);}catch(e){legacy={present:true,type:"invalid-json",count:null,empty:null,parseError:true};}}}
+   catch(e){legacy={present:false,type:"read-error",count:null,empty:null};}
+   result.items[label]={expectedType:expected,indexedDb:{present:false,type:"not-inspected",count:null,empty:null},legacyLocalStorage:legacy,intentionalEmptyMarker:{present:false,value:null}};
+  }
+ }
+ return result;
+}
+async function downloadStorageDiagnostics(){
+ const output=document.getElementById("storageDiagnosticsResult");
+ try{
+  const report=await collectStorageDiagnostics();
+  const blob=new Blob([JSON.stringify(report,null,2)],{type:"application/json;charset=utf-8"});
+  const url=URL.createObjectURL(blob);const a=document.createElement("a");
+  a.href=url;a.download="jra_storage_diagnostics.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  output.textContent="読み取り診断ファイルを作成しました。保存データ本文や馬名は含めていません。";
+ }catch(e){output.textContent="診断に失敗しました。保存データは変更していません。";}
+}
+async function compareStorageDiagnosticBackup(){
+ const output=document.getElementById("storageDiagnosticsResult");
+ const input=document.getElementById("storageDiagnosticBackup");
+ const file=input&&input.files&&input.files[0];
+ if(!file){output.textContent="先にJSONバックアップファイルを選択してください。";return;}
+ try{
+  const parsed=JSON.parse(await file.text());
+  if(!parsed||parsed.app!=="JRA VALUE MASTER"||!parsed.data||typeof parsed.data!=="object")throw new Error("invalid backup");
+  const d=parsed.data;
+  const count=(v,kind)=>kind==="object"&&v&&typeof v==="object"&&!Array.isArray(v)?Object.keys(v).length:Array.isArray(v)?v.length:null;
+  const backup={horses:count(d.horses,"array"),predictions:count(d.predictions,"array"),history:count(d.history,"array"),
+   pastPerformances:count(d.pastPerformances,"array"),raceRecords:count(d.raceRecords,"array"),commonMemos:count(d.commonMemos,"object")};
+  const live=await collectStorageDiagnostics();
+  const comparison={backupFile:file.name,backupCounts:backup,deviceCounts:{}};
+  for(const key of Object.keys(backup)){
+   const item=live.items[key];comparison.deviceCounts[key]={indexedDb:item.indexedDb.count,legacyLocalStorage:item.legacyLocalStorage.count};
+  }
+  output.textContent=JSON.stringify(comparison,null,2)+"\n\nバックアップファイルはこの端末内だけで読み取り、アップロード・復元・保存はしていません。";
+ }catch(e){output.textContent="バックアップを読み取れませんでした。対応するJRA VALUE MASTERのJSONバックアップか確認してください。";}
 }
 async function initializeStorage(){
  appStorageDb=await openAppStorageDb();
