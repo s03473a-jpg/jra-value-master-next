@@ -2531,6 +2531,32 @@ function importManualExpectedClassesFile(input){
  reader.onerror=()=>{alert("ファイルを読み込めませんでした。");input.value="";};
  reader.readAsText(file,"UTF-8");
 }
+async function saveHorseProfileName(){
+ const oldName=activeHorseProfile?.name||"",input=document.getElementById("horseProfileNameInput"),nextName=String(input?.value||"").trim();
+ if(!oldName||!input){alert("編集対象の馬データを確認できません。");return;}
+ if(!nextName){alert("馬名を入力してください。");input.focus();return;}
+ if(nextName===oldName)return;
+ if(!appStorageReady||appStorageInitializationFailed||appStorageWriteFailed||appStoragePendingWrites>0){alert("保存先が未準備、または保存処理が完了していないため馬名変更を中止しました。");return;}
+ if(horses.filter(h=>h.name===oldName).length!==1){alert("出走馬一覧で対象馬を一意に特定できません。誤更新防止のため変更を中止しました。");return;}
+ if(horses.some(h=>h.name===nextName)){alert("変更後の馬名が出走馬一覧に既に存在します。重複防止のため変更を中止しました。");return;}
+ if(!confirm("馬名を「"+oldName+"」から「"+nextName+"」へ変更します。期待値予測・結果・過去走・共通メモの同じ馬名も更新します。JRA公式の貼り付け原文は変更しません。よろしいですか？"))return;
+ const nextHorses=horses.map(h=>h.name===oldName?{...h,name:nextName}:h);
+ const nextPredictions=predictions.map(p=>({...p,horses:Array.isArray(p.horses)?p.horses.map(h=>h.name===oldName?{...h,name:nextName}:h):p.horses,winner:p.winner===oldName?nextName:p.winner}));
+ const nextHistory=history.map(item=>({...item,winner:item.winner===oldName?nextName:item.winner,horseName:item.horseName===oldName?nextName:item.horseName}));
+ const nextPastPerformances=pastPerformances.map(record=>record.horseName===oldName?{...record,horseName:nextName}:record);
+ const nextMemos={...commonMemos};
+ if(Object.prototype.hasOwnProperty.call(nextMemos,oldName)){
+  if(Object.prototype.hasOwnProperty.call(nextMemos,nextName)){alert("変更先の馬名に既存の共通メモがあります。メモの上書きを防ぐため変更を中止しました。");return;}
+  nextMemos[nextName]=nextMemos[oldName];delete nextMemos[oldName];
+ }
+ const nextManualClasses={...manualExpectedClasses};
+ Object.keys(nextManualClasses).forEach(key=>{const entry=nextManualClasses[key];if(entry?.horseName===oldName){delete nextManualClasses[key];const updated={...entry,horseName:nextName};nextManualClasses[manualExpectedClassKey(nextName,updated)]=updated;}});
+ if(!await persistBatch([["jraHorsesV1",nextHorses],["jraPredictionsV1",nextPredictions],["jraHistory",nextHistory],["jraPastPerformancesV1",nextPastPerformances],["jraHorseMemosV1",nextMemos]])){alert("馬名変更を保存できませんでした。変更前の表示データを維持しています。");return;}
+ horses=nextHorses;predictions=nextPredictions;history=nextHistory;pastPerformances=nextPastPerformances;commonMemos=nextMemos;manualExpectedClasses=nextManualClasses;
+ showHorses();refreshPredictionSelect();showHistory();renderPastPerformanceList();if(typeof renderTreasureScout==="function")renderTreasureScout();
+ openHorseProfile(nextName);
+ const status=document.getElementById("horseProfileNameStatus");if(status)status.textContent="馬名と関連データを保存しました。";
+}
 function closeHorseProfile(){const modal=document.getElementById("horseProfileModal");if(!modal)return;modal.classList.remove("active");modal.setAttribute("aria-hidden","true");}
 function openHorseProfile(name){
  const current=horses.find(h=>h.name===name)||null,raw=pastPerformances.filter(p=>p.horseName===name),data=getCanonicalHorsePastRows(name),rows=data.rows;
@@ -2548,7 +2574,7 @@ function openHorseProfile(name){
  const expectedClassHtml='<div class="small">次走想定クラス：<b>'+escapeHTML(shownClass)+'</b><br>'+expectedSource+'</div><div class="small" style="margin-top:8px"><label for="manualExpectedClassSelect">手動で正しいクラスを設定</label><select id="manualExpectedClassSelect">'+classOptions+'</select><button type="button" onclick="saveManualExpectedClass()">このクラスに設定</button><div class="small">手動設定は自動推定より優先します。ページ再読み込み後も使うにはJSONファイルへの書き出し・読み込みが必要です。</div><div class="row" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="exportManualExpectedClasses()">手動クラスを書き出す（JSON）</button><button type="button" class="secondary" onclick="document.getElementById(\'manualExpectedClassFile\').click()">手動クラスを読み込む</button><input id="manualExpectedClassFile" type="file" accept=".json,application/json" style="display:none" onchange="importManualExpectedClassesFile(this)"></div><div id="manualExpectedClassStatus" class="status">手動クラスはこの画面内で管理中です。再読み込み前にJSONで保管してください。</div></div>';
  const info=current?'<div class="small">今回出走：'+escapeHTML(current.horseNumber||"")+'番／騎手 '+escapeHTML(current.jockey||"未取得")+'／斤量 '+escapeHTML(current.carriedWeight??"未取得")+'kg／オッズ '+escapeHTML(current.odds??"未取得")+'<br>参考勝率 '+pct(current.probability)+'／期待値 '+escapeHTML(current.ev??"未計算")+'</div>':'<div class="small">現在の出走馬一覧にはいません。過去データ・保存済み予測から表示しています。</div>';
  document.getElementById("horseProfileTitle").textContent=name+"｜馬データ";
- document.getElementById("horseProfileContent").innerHTML='<div class="horse-profile-section"><b>基本・今回の情報</b>'+info+expectedClassHtml+'<div class="small">父：'+escapeHTML(pedigree.sire||"未取得")+'／母：'+escapeHTML(pedigree.dam||"未取得")+'／母父：'+escapeHTML(pedigree.damsire||"未取得")+'</div></div><div class="horse-profile-section"><b>過去走まとめ</b><div class="small">登録 '+raw.length+'件／集計採用 '+rows.length+'走／1着 '+wins+'回／3着以内 '+top3+'回／平均参考値 '+(mean===null?"算出不可":mean.toFixed(1)+"%")+'<br>要確認 '+data.needsReview+'件／記録不一致 '+data.conflicts+'件／着順・頭数不足 '+data.incomplete+'件</div><div style="overflow-x:auto"><table><tr><th>日付</th><th>条件</th><th>レース</th><th>着順</th><th>タイム</th><th>上がり3F</th></tr>'+(past||'<tr><td colspan="6">確定集計に使える過去走はありません。</td></tr>')+'</table></div></div><div class="horse-profile-section"><b>保存済み予測</b><div style="overflow-x:auto"><table><tr><th>日付</th><th>レース</th><th>参考勝率</th><th>オッズ</th><th>期待値</th><th>結果</th></tr>'+(historyRows||'<tr><td colspan="6">保存済み予測はありません。</td></tr>')+'</table></div></div><div class="small">※登録済みデータを読み取り表示しています。プロフィール表示による保存データの変更はありません。</div>';
+ document.getElementById("horseProfileContent").innerHTML='<div class="horse-profile-section"><b>基本・今回の情報</b><label for="horseProfileNameInput">馬名</label><input id="horseProfileNameInput" type="text" maxlength="80" value="'+escapeHTML(name)+'"><button type="button" onclick="saveHorseProfileName()">馬名を保存</button><div id="horseProfileNameStatus" class="small" aria-live="polite">変更すると関連する予測・結果・過去走・共通メモにも反映します。</div>'+info+expectedClassHtml+'<div class="small">父：'+escapeHTML(pedigree.sire||"未取得")+'／母：'+escapeHTML(pedigree.dam||"未取得")+'／母父：'+escapeHTML(pedigree.damsire||"未取得")+'</div></div><div class="horse-profile-section"><b>過去走まとめ</b><div class="small">登録 '+raw.length+'件／集計採用 '+rows.length+'走／1着 '+wins+'回／3着以内 '+top3+'回／平均参考値 '+(mean===null?"算出不可":mean.toFixed(1)+"%")+'<br>要確認 '+data.needsReview+'件／記録不一致 '+data.conflicts+'件／着順・頭数不足 '+data.incomplete+'件</div><div style="overflow-x:auto"><table><tr><th>日付</th><th>条件</th><th>レース</th><th>着順</th><th>タイム</th><th>上がり3F</th></tr>'+(past||'<tr><td colspan="6">確定集計に使える過去走はありません。</td></tr>')+'</table></div></div><div class="horse-profile-section"><b>保存済み予測</b><div style="overflow-x:auto"><table><tr><th>日付</th><th>レース</th><th>参考勝率</th><th>オッズ</th><th>期待値</th><th>結果</th></tr>'+(historyRows||'<tr><td colspan="6">保存済み予測はありません。</td></tr>')+'</table></div></div><div class="small">※登録済みデータを読み取り表示しています。プロフィール表示による保存データの変更はありません。</div>';
  const modal=document.getElementById("horseProfileModal");modal.classList.add("active");modal.setAttribute("aria-hidden","false");
 }
 document.addEventListener("click",event=>{const link=event.target.closest?.(".horse-profile-link");if(link)openHorseProfile(decodeURIComponent(link.dataset.horseName||""));});

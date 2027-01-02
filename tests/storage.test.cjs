@@ -1459,3 +1459,19 @@ test("backup validation rejects duplicate identifiers and inconsistent inventory
   const legacy = { app: "JRA VALUE MASTER", version: 1, data: { predictions: [], history: [], commonMemos: {} } };
   assert.equal(h.validateBackup(legacy), "");
 });
+
+test("horse profile provides safe name editing and persists linked records atomically", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /id="horseProfileNameInput"/);
+  assert.match(html, /onclick="saveHorseProfileName\(\)"/);
+  const start = html.indexOf("async function saveHorseProfileName()");
+  const end = html.indexOf("function closeHorseProfile()", start);
+  assert.ok(start >= 0 && end > start, "horse profile rename handler should exist");
+  const source = html.slice(start, end);
+  for (const key of ["jraHorsesV1", "jraPredictionsV1", "jraHistory", "jraPastPerformancesV1", "jraHorseMemosV1"]) assert.ok(source.includes(key), key);
+  assert.match(source, /persistBatch/);
+  assert.match(source, /JRA公式の貼り付け原文は変更しません/);
+  assert.match(source, /horses\.filter\(h=>h\.name===oldName\)\.length!==1/);
+  assert.match(source, /horses\.some\(h=>h\.name===nextName\)/);
+  assert.match(source, /record\.horseName===oldName\?\{\.\.\.record,horseName:nextName\}/);
+});
