@@ -8,7 +8,7 @@ const { IDBFactory } = require("fake-indexeddb");
 
 const html = fs.readFileSync("index.html", "utf8");
 const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
-const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "writeAppStorageWithEmptyIntent", "isEmptyAppStorageValue", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite", "storageDiagnosticValueInfo", "collectStorageDiagnostics", "isAppStorageSafeForBackup"]);
+const required = new Set(["mergeHorseMemos", "loadArray", "loadObject", "writeAppStorage", "writeAppStorageWithEmptyIntent", "isEmptyAppStorageValue", "readAppStorage", "initializeStorage", "handleStorageInitializationFailure", "persistAndWait", "persistBatch", "runStorageMutation", "runReadyStorageMutation", "deleteHorse", "deleteHorseUnlocked", "restoreBackup", "restoreBackupUnlocked", "importPastPerformanceBulk", "importPastPerformanceBulkUnlocked", "overwritePastPerformanceBulk", "overwritePastPerformanceBulkUnlocked", "savePrediction", "savePredictionUnlocked", "saveResult", "saveResultUnlocked", "deletePastPerformance", "deletePastPerformanceUnlocked", "deleteRaceRecord", "deleteRaceRecordUnlocked", "deleteSelectedPastPerformances", "deleteSelectedPastPerformancesUnlocked", "deleteSelectedRaceRecords", "deleteSelectedRaceRecordsUnlocked", "savePastPerformanceEdit", "savePastPerformanceEditUnlocked", "extractJraConditionText", "jraClipboardHtmlToText", "parseJraHorseName", "normalizeJraSexAge", "stripJraHorseMark", "parseJraStandardResultTextToTsv", "parseSingleJraPrintPageToTsv", "parseJraPrintPageToTsv", "handleJraRichPaste", "extractJraPedigreeFromBlock", "entryCardRows", "registerEntryCard", "registerEntryCardUnlocked", "clearHorses", "clearHorsesUnlocked", "updateAppStorageSaveStatus", "beginAppStorageWrite", "finishAppStorageWrite", "storageDiagnosticValueInfo", "collectStorageDiagnostics", "isAppStorageSafeForBackup", "getStorageQuotaPercent", "getStorageQuotaWarning"]);
 const declarations = new Map();
 
 for (const script of scripts) {
@@ -821,6 +821,25 @@ test("storage initialization failure locks editing when IndexedDB cannot be open
   assert.equal(h.context.appStorageReady, false);
   assert.match(h.context.storageNotice.textContent, /別の保存先へ切り替えるとデータが分かれる危険/);
   assert.match(h.context.document.elements.pastStorageStatus.innerHTML, /登録・上書き・削除は無効/);
+});
+
+test("storage quota percentage is bounded and handles unavailable estimates", () => {
+  const context = vm.createContext({});
+  vm.runInContext(declarations.get("getStorageQuotaPercent"), context);
+  assert.equal(context.getStorageQuotaPercent({ usage: 80, quota: 100 }), 80);
+  assert.equal(context.getStorageQuotaPercent({ usage: 120, quota: 100 }), 100);
+  assert.equal(context.getStorageQuotaPercent({ usage: 0, quota: 100 }), 0);
+  assert.equal(context.getStorageQuotaPercent({ usage: 10, quota: 0 }), null);
+  assert.equal(context.getStorageQuotaPercent({}), null);
+});
+
+test("storage quota warnings escalate at 80 and 95 percent", () => {
+  const context = vm.createContext({});
+  vm.runInContext(declarations.get("getStorageQuotaWarning"), context);
+  assert.match(context.getStorageQuotaWarning(79), /大きな逼迫は検出されていません/);
+  assert.match(context.getStorageQuotaWarning(80), /使用率が高く/);
+  assert.match(context.getStorageQuotaWarning(95), /非常に逼迫/);
+  assert.match(context.getStorageQuotaWarning(null), /取得できません/);
 });
 
 test("backup creation is blocked while storage is unready, writing, or has a failed write", () => {
