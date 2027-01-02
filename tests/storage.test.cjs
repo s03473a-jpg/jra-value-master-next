@@ -1210,15 +1210,15 @@ test("save status distinguishes queued writes, durable completion, and failures"
   assert.equal(h.statusElement.textContent, "保存状態：保存エラー。操作を止め、JSONバックアップを確認してください。");
   h.beginAppStorageWrite();
   assert.equal(h.statusElement.textContent, "保存状態：保存エラー。操作を止め、JSONバックアップを確認してください。");
-  assert.equal(h.appStorageWriteFailed, true);
+  assert.equal(vm.runInContext("appStorageWriteFailed", h), true);
   h.beginAppStorageWrite();
   h.beginAppStorageWrite();
   h.finishAppStorageWrite(false);
   assert.equal(h.statusElement.textContent, "保存状態：保存エラー。操作を止め、JSONバックアップを確認してください。");
   h.finishAppStorageWrite(true);
   assert.equal(h.statusElement.textContent, "保存状態：保存エラー。操作を止め、JSONバックアップを確認してください。");
-  assert.equal(h.appStoragePendingWrites, 0);
-  assert.equal(h.appStorageWriteFailed, true);
+  assert.equal(vm.runInContext("appStoragePendingWrites", h), 0);
+  assert.equal(vm.runInContext("appStorageWriteFailed", h), true);
 });
 
 test("backup export includes an inventory while legacy version-1 backups remain valid", () => {
