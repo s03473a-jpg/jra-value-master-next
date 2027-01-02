@@ -52,6 +52,12 @@ td,th{padding:9px 4px;border-bottom:1px solid #435163;text-align:center}
 <h1>JRA VALUE MASTER</h1>
 <div class="sub">JRA競馬分析・期待値計算ツール</div>
 <div id="storageSaveStatus" class="status">保存状態：起動時のデータ確認前です。</div>
+<div class="status" id="storageProtectionPanel">
+ <b>保存領域の保護状態：</b><span id="storageProtectionStatus">確認中…</span>
+ <div class="small" id="storageQuotaStatus">ブラウザの保存容量を確認しています。</div>
+ <button type="button" class="secondary" id="requestPersistentStorageButton" onclick="requestPersistentStorage()">ブラウザに保存領域の保護を依頼</button>
+ <div class="small">保護が許可されても、端末故障・ブラウザデータ削除・別端末との同期までは保証されません。JSONバックアップも別の安全な場所に保管してください。</div>
+</div>
 <div class="status" id="storageDiagnosticsPanel">
  <button type="button" class="secondary" onclick="downloadStorageDiagnostics()">保存データを読み取り診断</button>
  <label class="small" for="storageDiagnosticBackup" style="display:block;margin-top:8px">バックアップ件数と照合（端末内で読み取ります）</label>
@@ -400,7 +406,45 @@ function finishAppStorageWrite(success){
  if(!success)appStorageWriteFailed=true;
  appStoragePendingWrites=Math.max(0,appStoragePendingWrites-1);
  if(appStoragePendingWrites>0)updateAppStorageSaveStatus("saving");
- else updateAppStorageSaveStatus(appStorageWriteFailed?"error":"saved");
+ else{updateAppStorageSaveStatus(appStorageWriteFailed?"error":"saved");updateStorageProtectionStatus();}
+}
+function getStorageQuotaPercent(estimate){
+ const usage=Number(estimate?.usage),quota=Number(estimate?.quota);
+ if(!Number.isFinite(usage)||!Number.isFinite(quota)||quota<=0)return null;
+ return Math.max(0,Math.min(100,Math.round(usage/quota*100)));
+}
+function getStorageQuotaWarning(percent){
+ if(percent===null)return "ブラウザから保存容量を取得できません。";
+ if(percent>=95)return "保存容量が非常に逼迫しています。データを削除せず、まずJSONバックアップを別の場所へ保管してください。";
+ if(percent>=80)return "保存容量の使用率が高くなっています。JSONバックアップを別の場所へ保管してください。";
+ return "保存容量に大きな逼迫は検出されていません。容量に余裕があってもバックアップは必要です。";
+}
+async function updateStorageProtectionStatus(){
+ const status=document.getElementById("storageProtectionStatus"),quota=document.getElementById("storageQuotaStatus"),button=document.getElementById("requestPersistentStorageButton");
+ if(!status||!quota)return;
+ const storage=navigator.storage;
+ if(!storage){status.textContent="このブラウザでは状態を確認できません。";quota.textContent="保存容量APIは利用できません。";if(button)button.disabled=true;return;}
+ try{
+  const persisted=typeof storage.persisted==="function"?await storage.persisted():null;
+  status.textContent=persisted===true?"ブラウザの永続保存が許可されています。":persisted===false?"永続保存は未許可です。":"永続保存の状態は確認できません。";
+  if(button)button.disabled=persisted===true||typeof storage.persist!=="function";
+  if(typeof storage.estimate==="function"){
+   const estimate=await storage.estimate(),percent=getStorageQuotaPercent(estimate);
+   const usage=Number.isFinite(Number(estimate.usage))?Math.round(Number(estimate.usage)/1048576*10)/10:null;
+   const limit=Number.isFinite(Number(estimate.quota))?Math.round(Number(estimate.quota)/1048576*10)/10:null;
+   quota.textContent=(usage===null||limit===null?"容量の数値は取得できません。":"使用量 "+usage+"MB／推定上限 "+limit+"MB（"+percent+"%）")+" "+getStorageQuotaWarning(percent);
+  }else quota.textContent="このブラウザでは保存容量を確認できません。";
+ }catch(e){status.textContent="保存領域の保護状態を取得できません。";quota.textContent="容量情報を取得できません。データは変更していません。";}
+}
+async function requestPersistentStorage(){
+ const status=document.getElementById("storageProtectionStatus"),button=document.getElementById("requestPersistentStorageButton");
+ try{
+  if(!navigator.storage||typeof navigator.storage.persist!=="function"){status.textContent="このブラウザは永続保存の依頼に対応していません。";return;}
+  if(button)button.disabled=true;
+  const granted=await navigator.storage.persist();
+  status.textContent=granted?"ブラウザが永続保存を許可しました。":"ブラウザは永続保存を許可しませんでした。JSONバックアップを別の場所に保管してください。";
+  await updateStorageProtectionStatus();
+ }catch(e){status.textContent="永続保存を依頼できませんでした。JSONバックアップを別の場所に保管してください。";if(button)button.disabled=false;}
 }
 // 保存先のキャッシュを初期化してから、画面データを読み込む。
 horses=loadArray("jraHorsesV1");
@@ -2403,6 +2447,7 @@ const storageInitializationPromise=initializeStorage().then(async()=>{
  }
  await appStorageWriteQueue;
  updateAppStorageSaveStatus("ready");
+ await updateStorageProtectionStatus();
  storageNotice.textContent="端末内データ：読み込み完了（IndexedDB）";
  const pastStorageState=document.getElementById("pastStorageStatus");if(pastStorageState)pastStorageState.innerHTML="<b>保存状態：</b>端末内データの読み込み完了<br><span class=\"small\">保存先：このブラウザのIndexedDB。過去走 "+pastPerformances.length+"件／レース共通情報 "+raceRecords.length+"件。別のブラウザ・端末とは共有されません。</span>";
  document.body.style.pointerEvents="auto";
@@ -2446,6 +2491,12 @@ async function restoreBackup(){return runReadyStorageMutation(()=>restoreBackupU
 async function deleteHorse(index){return runReadyStorageMutation(()=>deleteHorseUnlocked(index));}
 async function clearHorses(){return runReadyStorageMutation(()=>clearHorsesUnlocked());}
 
+window.addEventListener("beforeunload",event=>{
+ if(appStoragePendingWrites>0){event.preventDefault();event.returnValue="";}
+});
+document.addEventListener("visibilitychange",()=>{
+ if(document.visibilityState==="visible")updateStorageProtectionStatus();
+});
 installJraRichPasteHandlers();
 </script>
 </body>
