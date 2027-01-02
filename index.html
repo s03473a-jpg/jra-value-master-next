@@ -846,7 +846,7 @@ async function persistBatch(entries){
   tx.oncomplete=()=>{items.forEach(item=>{appStorageCache.set(item.key,item.value);appStorageChangedKeys.add(item.key);});resolve();};
   tx.onerror=()=>reject(tx.error||new Error("一括保存失敗"));
   tx.onabort=()=>reject(tx.error||new Error("一括保存中断"));
- }));
+ })).catch(e=>{appStorageWriteFailed=true;throw e;});
  appStorageWriteQueue=operation.catch(()=>{});
  try{await operation;finishAppStorageWrite(true);return true;}
  catch(e){
