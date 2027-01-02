@@ -406,7 +406,7 @@ function finishAppStorageWrite(success){
  if(!success)appStorageWriteFailed=true;
  appStoragePendingWrites=Math.max(0,appStoragePendingWrites-1);
  if(appStoragePendingWrites>0)updateAppStorageSaveStatus("saving");
- else{updateAppStorageSaveStatus(appStorageWriteFailed?"error":"saved");updateStorageProtectionStatus();}
+ else{updateAppStorageSaveStatus(appStorageWriteFailed?"error":"saved");if(typeof updateStorageProtectionStatus==="function")updateStorageProtectionStatus();}
 }
 function getStorageQuotaPercent(estimate){
  const usage=Number(estimate?.usage),quota=Number(estimate?.quota);
