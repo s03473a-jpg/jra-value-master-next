@@ -1223,6 +1223,41 @@ test("save status distinguishes queued writes, durable completion, and failures"
   assert.equal(vm.runInContext("appStorageWriteFailed", h), true);
 });
 
+test("normal writes fail closed before initialization and after any write failure", async () => {
+  const h = await makeHarness();
+  await putInitial(h.db, "jraHorsesV1", [{ name: "Existing horse" }]);
+  h.context.localStorage.setItem("jraHorsesV1", JSON.stringify([{ name: "Legacy horse" }]));
+  h.context.appStorageReady = false;
+
+  assert.equal(await h.context.persistAndWait("jraHorsesV1", [{ name: "Must not write" }]), false);
+  assert.equal(await h.context.persistBatch([["jraHorsesV1", [{ name: "Must not batch-write" }]]]), false);
+  assert.equal(h.context.localStorage.getItem("jraHorsesV1"), JSON.stringify([{ name: "Legacy horse" }]));
+  assert.deepEqual(await read(h.db, "jraHorsesV1"), [{ name: "Existing horse" }]);
+
+  h.context.appStorageReady = true;
+  h.context.appStorageWriteFailed = true;
+  assert.equal(await h.context.persistAndWait("jraHorsesV1", [{ name: "Must not write after failure" }]), false);
+  assert.equal(await h.context.persistBatch([["jraHorsesV1", [{ name: "Must not batch-write after failure" }]]]), false);
+  assert.deepEqual(await read(h.db, "jraHorsesV1"), [{ name: "Existing horse" }]);
+  assert.equal(h.context.localStorage.getItem("jraHorsesV1"), JSON.stringify([{ name: "Legacy horse" }]));
+  assert.equal(h.alerts.length, 4);
+  h.db.close();
+});
+
+test("a queued write is refused if an earlier queued write fails", async () => {
+  const h = await makeHarness();
+  await putInitial(h.db, "jraHorsesV1", [{ name: "Existing horse" }]);
+  forceNextWriteAbort(h.db);
+  const first = h.context.persistAndWait("jraHorsesV1", [{ name: "First attempted write" }]);
+  const second = h.context.persistAndWait("jraHorsesV1", [{ name: "Second attempted write" }]);
+  assert.equal(await first, false);
+  assert.equal(await second, false);
+  assert.equal(h.context.appStorageWriteFailed, true);
+  assert.deepEqual(await read(h.db, "jraHorsesV1"), [{ name: "Existing horse" }]);
+  assert.equal(h.context.appStoragePendingWrites, 0);
+  h.db.close();
+});
+
 test("backup export includes an inventory while legacy version-1 backups remain valid", () => {
   const helper = scripts.map(script => {
     const match = script.match(/function validateBackup\(data\)\{[\s\S]*?\n\}/);
